@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
-import { advanceWorld, createWorld, setWorldSpeed, validateSpeed, worldSnapshot } from './physics.js';
+import { advanceWorld, createWorld, setWorldSpeed, validateSpeed, worldSnapshot } from './physics.js?v=2.0.0';
+import { layoutLabels } from './presentation.js?v=2.0.0';
 
 const PHASES = ['idle', 'identify', 'track', 'recall', 'feedback'];
 const COLORS = {
@@ -46,21 +47,6 @@ function globeTexture() {
   return texture;
 }
 
-function labelTexture(value) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const context = canvas.getContext('2d');
-  context.font = '600 92px Arial, sans-serif';
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.fillStyle = '#111b25';
-  context.fillText(String(value), 64, 68);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
 function ringTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -75,12 +61,14 @@ function ringTexture() {
 }
 
 export class TrackingEngine {
-  constructor(container, { onState = () => {}, onSelection = () => {}, onError = () => {} } = {}) {
+  constructor(container, { onState = () => {}, onSelection = () => {}, onError = () => {}, onFrame = () => {}, onGeometryChange = () => {} } = {}) {
     if (!(container instanceof HTMLElement)) throw new TypeError('请提供训练画面容器。');
     this.container = container;
     this.onState = onState;
     this.onSelection = onSelection;
     this.onError = onError;
+    this.onFrame = onFrame;
+    this.onGeometryChange = onGeometryChange;
     this.phase = 'idle';
     this.targets = [];
     this.selected = [];
@@ -90,7 +78,10 @@ export class TrackingEngine {
     this.frame = null;
     this.lastFrame = null;
     this.pointerStart = null;
-    this.world = createWorld({ seed: 7642 });
+    this.seed = 7642;
+    this.world = createWorld({ seed: this.seed });
+    this.geometry = null;
+    this.labelLayoutKey = '';
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#080f19');
     this.scene.fog = new THREE.Fog('#080f19', 21, 36);
@@ -113,6 +104,7 @@ export class TrackingEngine {
       container.appendChild(this.canvas);
       this.addRoom();
       this.addBalls();
+      this.addNumberLabels();
       this.pointerDown = event => { this.pointerStart = { x: event.clientX, y: event.clientY }; };
       this.pointerUp = event => this.pick(event);
       this.contextLost = event => {
@@ -172,17 +164,86 @@ export class TrackingEngine {
       const material = this.keep(new THREE.MeshStandardMaterial({ map: texture, color: COLORS.yellow, roughness: 0.43, metalness: 0.04 }));
       const sphere = new THREE.Mesh(geometry, material);
       sphere.userData.id = id;
-      const labelMap = this.keep(labelTexture(id + 1));
-      const labelMaterial = this.keep(new THREE.SpriteMaterial({ map: labelMap, depthWrite: false, transparent: true }));
-      const label = new THREE.Sprite(labelMaterial);
-      label.scale.set(0.52, 0.52, 1);
-      label.position.z = this.world.bounds.radius + 0.018;
       const ringMaterial = this.keep(new THREE.SpriteMaterial({ map: ring, color: COLORS.cyan, depthWrite: false, transparent: true }));
       const outline = new THREE.Sprite(ringMaterial);
       outline.scale.set(1.16, 1.16, 1);
-      group.add(sphere, label, outline);
+      group.add(sphere, outline);
       this.scene.add(group);
-      this.meshes.push({ group, sphere, label, outline });
+      this.meshes.push({ group, sphere, outline });
+    }
+  }
+
+  addNumberLabels() {
+    const namespace = 'http://www.w3.org/2000/svg';
+    this.labelOverlay = document.createElement('div');
+    this.labelOverlay.className = 'sphere-number-overlay';
+    this.labelOverlay.setAttribute('aria-label', '球体编号');
+    this.labelOverlay.setAttribute('role', 'group');
+    this.labelOverlay.style.cssText = 'position:absolute;inset:0;z-index:1;pointer-events:none;display:none;overflow:hidden;';
+    this.labelLines = document.createElementNS(namespace, 'svg');
+    this.labelLines.setAttribute('aria-hidden', 'true');
+    this.labelLines.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
+    this.labelOverlay.appendChild(this.labelLines);
+    this.numberLabels = [];
+    for (let id = 0; id < 8; id++) {
+      const line = document.createElementNS(namespace, 'line');
+      line.setAttribute('stroke-width', '1.4');
+      this.labelLines.appendChild(line);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = String(id + 1);
+      button.dataset.labelBall = String(id);
+      button.setAttribute('aria-label', `选择${id + 1}号球`);
+      button.style.cssText = 'position:absolute;width:32px;height:32px;padding:0;border:1.5px solid #dae4ec;border-radius:50%;background:#132131ed;color:#fff;font:600 16px Arial,sans-serif;line-height:1;display:grid;place-items:center;pointer-events:auto;box-shadow:0 2px 8px #0008;transform:translate(-50%,-50%);opacity:1;';
+      const click = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!this.destroyed && this.running && this.phase === 'recall') this.onSelection(id);
+      };
+      button.addEventListener('click', click);
+      this.labelOverlay.appendChild(button);
+      this.numberLabels.push({ button, line, click });
+    }
+    this.container.appendChild(this.labelOverlay);
+  }
+
+  updateNumberLabels() {
+    if (!this.labelOverlay) return;
+    const shown = this.phase === 'recall' || this.phase === 'feedback';
+    this.labelOverlay.style.display = shown ? 'block' : 'none';
+    this.labelOverlay.setAttribute('aria-hidden', String(!shown));
+    if (!shown || !this.geometry) return;
+    const { width, height } = this.geometry;
+    const key = this.geometry.signature + ':' + this.world.objects.map(object => [object.x, object.y, object.z].map(value => value.toFixed(6)).join(',')).join(';');
+    if (key !== this.labelLayoutKey) {
+      const points = this.world.objects.map(object => {
+        const point = new THREE.Vector3(object.x, object.y, object.z).project(this.camera);
+        return { id: object.id, x: (point.x + 1) * width / 2, y: (1 - point.y) * height / 2 };
+      });
+      for (const label of layoutLabels(points, { width, height })) {
+        const entry = this.numberLabels[label.id];
+        entry.button.style.left = label.x + 'px';
+        entry.button.style.top = label.y + 'px';
+        entry.line.setAttribute('x1', label.anchorX);
+        entry.line.setAttribute('y1', label.anchorY);
+        entry.line.setAttribute('x2', label.x);
+        entry.line.setAttribute('y2', label.y);
+        entry.line.style.display = Math.hypot(label.x - label.anchorX, label.y - label.anchorY) > 3 ? '' : 'none';
+      }
+      this.labelLayoutKey = key;
+    }
+    for (let id = 0; id < this.numberLabels.length; id++) {
+      const entry = this.numberLabels[id];
+      const selected = this.selected.includes(id);
+      const target = this.targets.includes(id);
+      let color = selected ? COLORS.cyan : '#dae4ec';
+      if (this.phase === 'feedback') color = target ? selected ? COLORS.green : COLORS.amber : selected ? COLORS.red : COLORS.muted;
+      entry.button.disabled = this.phase !== 'recall' || !this.running;
+      entry.button.style.borderColor = color;
+      entry.button.style.color = color;
+      entry.button.style.background = selected ? '#1b3549f5' : '#132131ed';
+      entry.button.setAttribute('aria-pressed', String(selected));
+      entry.line.setAttribute('stroke', color);
     }
   }
 
@@ -191,7 +252,11 @@ export class TrackingEngine {
     validateSpeed(speed);
     const nextSeed = seed === undefined ? Math.floor(Math.random() * 4294967295) : seed;
     this.world = createWorld({ seed: nextSeed, speed });
+    this.seed = nextSeed;
+    this.lastFrame = null;
+    this.labelLayoutKey = '';
     this.setStage({ phase: 'identify', targets: nextTargets, selected: [], speed });
+    return this.getSnapshot();
   }
 
   setStage({ phase = this.phase, targets = this.targets, selected = this.selected, speed = this.speed } = {}) {
@@ -200,12 +265,12 @@ export class TrackingEngine {
     const nextTargets = validatedIds(targets, '目标');
     const nextSelected = validatedIds(selected, '选择');
     validateSpeed(speed);
+    if (this.phase !== phase) this.lastFrame = null;
     this.phase = phase;
     this.targets = nextTargets;
     this.selected = nextSelected;
     if (this.speed !== speed) setWorldSpeed(this.world, speed);
     this.speed = speed;
-    this.lastFrame = null;
     this.syncVisuals();
     this.onState(this.getSnapshot());
     this.schedule();
@@ -239,7 +304,6 @@ export class TrackingEngine {
       entry.sphere.material.color.set(fill);
       entry.sphere.material.emissive.set('#000000');
       entry.sphere.material.emissiveIntensity = 0;
-      entry.label.visible = this.phase === 'recall' || this.phase === 'feedback';
       entry.outline.visible = outlined;
       entry.outline.material.color.set(outline);
     }
@@ -255,6 +319,7 @@ export class TrackingEngine {
     }
     this.scene.updateMatrixWorld();
     this.renderer.render(this.scene, this.camera);
+    this.updateNumberLabels();
   }
 
   step(seconds) {
@@ -264,13 +329,15 @@ export class TrackingEngine {
   }
 
   schedule() {
-    if (!this.running || this.destroyed || this.phase !== 'track' || this.frame !== null) return;
+    if (!this.running || this.destroyed || this.phase === 'idle' || this.frame !== null) return;
     this.frame = window.requestAnimationFrame(time => {
       this.frame = null;
-      if (!this.running || this.destroyed || this.phase !== 'track') return;
-      const delta = this.lastFrame === null ? 0 : Math.min((time - this.lastFrame) / 1000, 0.1);
+      if (!this.running || this.destroyed || this.phase === 'idle') return;
+      const phase = this.phase;
+      const deltaMs = this.lastFrame === null ? 0 : Math.max(0, time - this.lastFrame);
       this.lastFrame = time;
-      this.step(delta);
+      this.step(deltaMs <= 250 ? deltaMs / 1000 : 0);
+      this.onFrame({ time, deltaMs, phase, simulationMs: this.world.elapsed * 1000 });
       this.schedule();
     });
   }
@@ -279,6 +346,7 @@ export class TrackingEngine {
     if (this.destroyed) return;
     this.running = true;
     this.lastFrame = null;
+    this.updateNumberLabels();
     this.schedule();
   }
 
@@ -287,6 +355,7 @@ export class TrackingEngine {
     this.lastFrame = null;
     if (this.frame !== null) window.cancelAnimationFrame(this.frame);
     this.frame = null;
+    this.updateNumberLabels();
   }
 
   resize() {
@@ -302,8 +371,24 @@ export class TrackingEngine {
     this.scene.fog.near = this.camera.position.z + this.world.bounds.halfDepth + 1;
     this.scene.fog.far = this.scene.fog.near + 20;
     this.camera.updateProjectionMatrix();
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const round = value => Math.round(value * 10000) / 10000;
+    const next = {
+      width, height, pixelRatio: round(pixelRatio), cameraFov: round(this.camera.fov), cameraZ: round(this.camera.position.z),
+      bounds: Object.fromEntries(Object.entries(this.world.bounds).map(([key, value]) => [key, round(value)]))
+    };
+    next.signature = JSON.stringify(next);
+    if (this.geometry?.signature === next.signature) return;
+    const previous = this.geometry;
+    this.geometry = next;
+    this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
     this.render();
+    if (previous) this.onGeometryChange(this.getGeometry());
+  }
+
+  getGeometry() {
+    return this.geometry ? { ...this.geometry, bounds: { ...this.geometry.bounds } } : null;
   }
 
   pick(event) {
@@ -323,7 +408,7 @@ export class TrackingEngine {
   }
 
   getSnapshot() {
-    return { ...worldSnapshot(this.world), phase: this.phase, targets: this.targets.slice(), selected: this.selected.slice() };
+    return { ...worldSnapshot(this.world), seed: this.seed, phase: this.phase, targets: this.targets.slice(), selected: this.selected.slice() };
   }
 
   destroy() {
@@ -331,6 +416,10 @@ export class TrackingEngine {
     this.stop();
     this.destroyed = true;
     if (this.observer) this.observer.disconnect();
+    if (this.numberLabels) {
+      for (const entry of this.numberLabels) entry.button.removeEventListener('click', entry.click);
+    }
+    this.labelOverlay?.remove();
     if (this.canvas) {
       this.canvas.removeEventListener('pointerdown', this.pointerDown);
       this.canvas.removeEventListener('pointerup', this.pointerUp);

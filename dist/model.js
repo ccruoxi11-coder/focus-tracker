@@ -111,9 +111,27 @@ export function makeId() {
 }
 
 export function appendSession(session, storage = globalThis.localStorage) {
-  if (!session || typeof session.id !== 'string' || !session.id || session.id.length > 150) throw new Error('训练记录编号无效。');
+  validateSessionRecord(session);
   const data = loadData(storage);
   if (!data.sessions.some(previous => previous.id === session.id)) data.sessions.push(copy(session));
+  return saveData(data, storage);
+}
+
+function validateSessionRecord(session) {
+  if (!session || typeof session !== 'object' || Array.isArray(session)
+    || typeof session.id !== 'string' || !session.id.trim() || session.id.length > 150) {
+    throw new Error('训练记录编号无效。');
+  }
+}
+
+// Checkpoints replace this session only. Always reread storage so settings,
+// calibration and records written since the last render are retained.
+export function upsertSession(session, storage = globalThis.localStorage) {
+  validateSessionRecord(session);
+  const data = loadData(storage);
+  const index = data.sessions.findIndex(previous => previous.id === session.id);
+  if (index === -1) data.sessions.push(copy(session));
+  else data.sessions[index] = copy(session);
   return saveData(data, storage);
 }
 
@@ -130,13 +148,20 @@ export function adjustSpeed(current, correct, trialIndex) {
 
 export function summarizeSession(trials) {
   if (!Array.isArray(trials)) throw new Error('训练轮次记录无效。');
-  if (!trials.length) {
-    return { score: null, accuracy: 0, totalTrials: 0, correctTrials: 0, peakSpeed: null, totalHits: 0, totalTargets: 0 };
+  const explicitlyInvalid = trial => trial.valid === false || trial.status === 'invalid'
+    || (typeof trial.invalidReason === 'string' ? trial.invalidReason.trim().length > 0 : !!trial.invalidReason);
+  const validTrials = trials.filter(trial => {
+    if (!trial || typeof trial !== 'object' || Array.isArray(trial)) throw new Error('训练轮次记录无效。');
+    return !explicitlyInvalid(trial) && typeof trial.correct === 'boolean';
+  });
+  const invalidTrials = trials.filter(explicitlyInvalid).length;
+  const counts = { rawTrials: trials.length, invalidTrials, pendingTrials: trials.length - invalidTrials - validTrials.length };
+  if (!validTrials.length) {
+    return { score: null, accuracy: 0, totalTrials: 0, correctTrials: 0, peakSpeed: null, totalHits: 0, totalTargets: 0, hitRate: 0, ...counts };
   }
-  const normalized = trials.map(trial => {
-    if (!trial || typeof trial !== 'object') throw new Error('训练轮次记录无效。');
+  const normalized = validTrials.map(trial => {
     const speed = settingNumber(trial.speed, '轮次速度');
-    if (speed < 0.1 || speed > 4 || typeof trial.correct !== 'boolean') throw new Error('训练轮次数据无效。');
+    if (speed < 0.1 || speed > 4) throw new Error('训练轮次数据无效。');
     const targetCount = settingNumber(trial.targetCount, '目标数量');
     const hits = settingNumber(trial.hits, '命中数量');
     if (!Number.isInteger(targetCount) || targetCount < 1 || targetCount > 8 || !Number.isInteger(hits) || hits < 0 || hits > targetCount) {
@@ -147,25 +172,44 @@ export function summarizeSession(trials) {
   const latterHalf = normalized.slice(Math.floor(normalized.length / 2));
   const score = Math.exp(latterHalf.reduce((total, trial) => total + Math.log(trial.speed), 0) / latterHalf.length);
   const correctTrials = normalized.filter(trial => trial.correct).length;
+  const totalHits = normalized.reduce((total, trial) => total + trial.hits, 0);
+  const totalTargets = normalized.reduce((total, trial) => total + trial.targetCount, 0);
   return {
     score: Math.round(score * 1000) / 1000,
     accuracy: Math.round(correctTrials / normalized.length * 100),
     totalTrials: normalized.length,
     correctTrials,
     peakSpeed: Math.max(...normalized.map(trial => trial.speed)),
-    totalHits: normalized.reduce((total, trial) => total + trial.hits, 0),
-    totalTargets: normalized.reduce((total, trial) => total + trial.targetCount, 0)
+    totalHits,
+    totalTargets,
+    hitRate: Math.round(totalHits / totalTargets * 100),
+    ...counts
   };
 }
 
-function sessionSummary(session) {
+function validSavedSummary(summary) {
+  return summary && typeof summary === 'object' && !Array.isArray(summary)
+    && (summary.score === null || (Number.isFinite(summary.score) && summary.score >= 0))
+    && Number.isInteger(summary.totalTrials) && summary.totalTrials >= 0;
+}
+
+export function sessionSummary(session) {
+  if (!session || typeof session !== 'object') return null;
+  // A threshold estimate and a practice speed average are different measures.
+  // In particular, a deliberately unreported assessment threshold stays null.
+  if (session.mode === 'assessment') {
+    return validSavedSummary(session.summary) ? copy(session.summary) : null;
+  }
+  // Keep previously saved v1 results exactly as recorded. Derive the original
+  // index only for legacy records that never contained a usable summary.
+  if (isLegacy(session) && validSavedSummary(session.summary)) return copy(session.summary);
   if (Array.isArray(session.trials) && session.trials.length) {
     try { return summarizeSession(session.trials); }
     catch (error) { return null; }
   }
   const summary = session.summary || session;
-  if (!Number.isFinite(summary.score) || !Number.isInteger(summary.totalTrials) || summary.totalTrials < 1) return null;
-  return summary;
+  if (!validSavedSummary(summary) || summary.totalTrials < 1) return null;
+  return copy(summary);
 }
 
 function finishedTime(session) {
@@ -176,29 +220,73 @@ function finishedTime(session) {
 }
 
 function completedSessions(data) {
+  const activeId = typeof data.activeSession === 'string' ? data.activeSession : data.activeSession?.id;
   return (data.sessions || []).map(session => ({ session, summary: sessionSummary(session), finished: finishedTime(session) }))
     .filter(entry => entry.summary && entry.finished && entry.session.completed !== false
-      && !['aborted', 'cancelled', 'running', 'partial', 'incomplete'].includes(entry.session.status))
+      && entry.session.active !== true && (!activeId || entry.session.id !== activeId)
+      && !['aborted', 'cancelled', 'running', 'partial', 'incomplete', 'active', 'paused', 'interrupted', 'pending'].includes(entry.session.status))
     .sort((left, right) => left.finished.getTime() - right.finished.getTime());
 }
 
-function isCore(entry) {
-  return entry.summary.totalTrials === 20 && (!entry.session.settings || entry.session.settings.trials === 20);
+function isLegacy(session) {
+  return session.mode === undefined && session.protocolVersion === undefined
+    && session.scoringVersion === undefined && session.comparisonKey === undefined;
 }
 
-export function getStats(data, configuration = { targets: 4, trials: 20, trackingSeconds: 8 }) {
+function isCore(entry) {
+  if (entry.session.mode === 'assessment') return false;
+  const practice = entry.session.mode === 'practice' || isLegacy(entry.session);
+  return practice && entry.summary.totalTrials === 20 && (!entry.session.settings || entry.session.settings.trials === 20);
+}
+
+const GROUP_FIELDS = ['mode', 'protocolVersion', 'scoringVersion'];
+const SETTING_FIELDS = ['targets', 'trials', 'trackingSeconds', 'speed'];
+
+function comparisonGroup(entry) {
+  const record = entry.session;
+  if (typeof record.comparisonKey === 'string' && record.comparisonKey.trim()) {
+    if (!['practice', 'assessment'].includes(record.mode)) return null;
+    return Object.fromEntries(['comparisonKey', ...GROUP_FIELDS].filter(key => record[key] !== undefined).map(key => [key, record[key]]));
+  }
+  if (!isLegacy(record) || !record.settings) return null;
+  // Do not give old records with unknown starting speed a guessed default.
+  if (!SETTING_FIELDS.every(key => Number.isFinite(record.settings[key]))
+    || record.settings.speed < 0.1 || record.settings.speed > 4) return null;
+  return Object.fromEntries(SETTING_FIELDS.map(key => [key, record.settings[key]]));
+}
+
+function hasComparableScore(entry) {
+  return entry.session.quality?.comparable !== false && Number.isFinite(entry.summary.score)
+    && entry.summary.score >= 0 && entry.summary.totalTrials > 0 && comparisonGroup(entry) !== null;
+}
+
+export function getStats(data, configuration = DEFAULT_SETTINGS) {
   const entries = completedSessions(data);
-  const comparable = entries.filter(entry => {
-    const settings = entry.session.settings;
-    if (!settings) return false;
-    return ['targets', 'trials', 'trackingSeconds'].every(key => settings[key] === configuration[key]);
-  });
+  const eligible = entries.filter(hasComparableScore);
+  const options = configuration && typeof configuration === 'object' ? configuration : DEFAULT_SETTINGS;
+  let comparable;
+  if (Object.hasOwn(options, 'comparisonKey')) {
+    const matching = eligible.filter(entry => typeof options.comparisonKey === 'string' && options.comparisonKey.trim()
+      && entry.session.comparisonKey === options.comparisonKey
+      && GROUP_FIELDS.every(key => !Object.hasOwn(options, key) || entry.session[key] === options[key]));
+    // A malformed or reused key cannot merge different modes or score versions.
+    const anchor = matching.at(-1)?.session;
+    comparable = anchor ? matching.filter(entry => GROUP_FIELDS.every(key => entry.session[key] === anchor[key])) : [];
+  } else {
+    const settings = { ...DEFAULT_SETTINGS, ...options };
+    comparable = eligible.filter(entry => isLegacy(entry.session)
+      && SETTING_FIELDS.every(key => entry.session.settings?.[key] === settings[key]));
+  }
   const scores = comparable.map(entry => entry.summary.score);
   const seconds = entries.reduce((total, entry) => total + Math.max(0, Number(entry.session.durationSeconds) || 0), 0);
   return {
     totalSessions: entries.length,
     coreSessions: entries.filter(isCore).length,
-    quickSessions: entries.filter(entry => entry.summary.totalTrials === 5).length,
+    practiceSessions: entries.filter(entry => entry.session.mode === 'practice' || isLegacy(entry.session)).length,
+    assessmentSessions: entries.filter(entry => entry.session.mode === 'assessment').length,
+    quickSessions: entries.filter(entry => (entry.session.mode === 'practice' || isLegacy(entry.session)) && entry.summary.totalTrials === 5).length,
+    comparableSessions: comparable.length,
+    latestGroup: eligible.length ? comparisonGroup(eligible.at(-1)) : null,
     lastScore: scores.length ? scores[scores.length - 1] : null,
     bestScore: scores.length ? Math.max(...scores) : null,
     minutes: Math.round(seconds / 60),
@@ -208,7 +296,13 @@ export function getStats(data, configuration = { targets: 4, trials: 20, trackin
       finishedAt: entry.finished.toISOString(),
       score: entry.summary.score,
       accuracy: entry.summary.accuracy,
-      settings: { ...entry.session.settings }
+      hitRate: entry.summary.hitRate ?? null,
+      settings: { ...entry.session.settings },
+      mode: entry.session.mode || 'legacy',
+      protocolVersion: entry.session.protocolVersion ?? null,
+      scoringVersion: entry.session.scoringVersion ?? null,
+      comparisonKey: entry.session.comparisonKey ?? null,
+      quality: entry.session.quality ? copy(entry.session.quality) : null
     }))
   };
 }

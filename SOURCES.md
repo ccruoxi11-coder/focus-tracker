@@ -1,6 +1,6 @@
 # 检索与实现来源
 
-以下仓库已通过 GitHub 连接器检查 README、仓库文件和可用的许可证正文。实际代码依赖仅为 Three.js，其他项目用于判断玩法、研究任务结构与可复用范围，未将其任务代码或素材导入本项目。
+以下仓库已通过 GitHub 连接器检查 README、仓库文件和可用的许可证正文。训练网页的运行库为 Three.js；另使用工具分析公开前端，研究项目用于判断玩法、测量结构与可复用范围。未将其他项目的任务代码或原站程序放入训练产品分发目录。
 
 ## GitHub 项目
 
@@ -14,6 +14,32 @@
 
 Three.js 的 MIT 许可要求在复制或分发相关软件时保留其版权和许可声明。本项目保留了随 r182 分发的声明。训练状态切换、碰撞规则、调速、评分、存储及计划界面由本项目独立实现。
 
+## 本次实际使用的逆向工具
+
+| 项目 | 已核实内容与实际使用 | 边界 |
+| --- | --- | --- |
+| [j4k0xb/webcrack](https://github.com/j4k0xb/webcrack)，[MIT](https://github.com/j4k0xb/webcrack/blob/master/LICENSE) | 安装并使用 2.16.0，采用 `--no-deobfuscate` 对公开 JavaScript 展开／解包。注册入口的 Webpack 包拆出 59 个模块 | 该包包含 Vue 注册、账户与路由流程，不能把模块数量解释为恢复训练算法。解包有缺失模块引用，也不是原始可构建项目 |
+| [firecrawl/open-lovable](https://github.com/firecrawl/open-lovable)，[MIT](https://github.com/firecrawl/open-lovable/blob/main/LICENSE) | 已下载、安装并启动本机服务，上游提交为 `806b8072f28afea11fa2b028cac1449eff74c511`；已检查缺配置响应 | 缺少 Firecrawl、模型和 E2B／Vercel 配置，尚未完整生成界面。当前训练产品仍为独立实现，运行不需要这些服务 |
+| [microsoft/playwright](https://github.com/microsoft/playwright) | 检查首页、测评介绍页与注册入口的桌面／手机状态、公开资源与跳转；也用于本地网页验证 | 公开入口检查没有创建账号或提交注册。训练产品用户不需要安装 Playwright |
+
+webcrack 的 [README](https://github.com/j4k0xb/webcrack/blob/163192db78d1953991a9b3e4b3bc4f845ecb4169/README.md)和[CLI](https://github.com/j4k0xb/webcrack/blob/163192db78d1953991a9b3e4b3bc4f845ecb4169/apps/docs/src/guide/cli.md)说明其 JavaScript 逆向用途。默认反混淆会对抽取的解码代码求值；本次关闭该路径，未使用会覆盖已有输出目录的 `-f`。公开脚本留在本机分析目录，没有作为产品源码复用。
+
+实际公开入口链包括官网、独立测评介绍页、注册应用和后续训练站点。已展开的注册模块只能确认 Vue 账户流程及其服务端依赖，未取得登录后训练引擎、服务器评分、官方阈值、人群常模或预测算法。详见 [逆向分析与优化方案](docs/REVERSE_ENGINEERING_AND_OPTIMIZATION.md)。
+
+## v2 测量方法的依据与独立实现
+
+| 来源 | 采用内容 | 本产品实际实现及限制 |
+| --- | --- | --- |
+| [PsychoPy StairHandler／QUEST 官方文档](https://psychopy.org/api/data.html#psychopy.data.StairHandler) | 对数阶梯、反转、边界与停止条件的公开方法 | 自行实现一上一下的对数速度阶梯；未引入 PsychoPy／QUEST 库。30–60 个有效轮、8 次反转、最后 6 次反转几何均值和最多 3 次触边是本项目候选规则，仍需验证 |
+| [jsPsych virtual-chinrest 官方文档](https://www.jspsych.org/v8/plugins/virtual-chinrest/)与[原始校准研究](https://www.nature.com/articles/s41598-019-57204-1) | 已知实物尺寸校准和观看条件控制思路 | 自行实现卡片短边 53.98 毫米／尺量匹配，并手动填写视距。没有直接使用插件、盲点距离估计或连续头位监测；校准值不自动使全部刺激成为固定视觉角 |
+| [jsPsych 计时说明](https://www.jspsych.org/v8/overview/timing-accuracy/)与[环境预检](https://www.jspsych.org/v8/plugins/browser-check/) | 浏览器显示时间限制、设备与刷新检查 | 自行使用 rAF 回调驱动会话、保留帧间隔并进行启动预检。本项目采样与质量界限不是该文档规定的通用标准，也不是屏幕物理发光时间测量 |
+| [jsPsych 交互日志](https://www.jspsych.org/v8/overview/record-browser-interactions/) | 焦点和全屏变化应留痕 | 自行记录中断、阶段和响应。当前未答轮无效重开、同难度新种子且不推进阶梯，为本项目质量控制规则 |
+| [BIDS 行为实验规范](https://bids-specification.readthedocs.io/en/stable/modality-specific-files/behavioral-experiments.html)与[事件规范](https://bids-specification.readthedocs.io/en/stable/modality-agnostic-files/events.html) | 事件 onset／duration、行为表与 JSON 字段说明 | 导出逐轮／事件 TSV 和字段字典，缺少时序时明确为 `n/a`；当前不宣称完整 BIDS 数据集合规 |
+| [NIH Toolbox Cognition](https://nihtoolbox.org/domain/cognition/) | 注意／抑制、工作记忆、加工速度等构念需区分 | 作为后续独立测量设计参考，没有移植其工具、授权量表、常模或 NIH 标准分，不构成 NIH 背书 |
+| [Harris 等 2020 年原始随机对照试验](https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2020.00196/full) | 84 人研究未发现另一 MOT 任务的近迁移及情境路线监测的远迁移证据，工作记忆方面可能改善 | 当前产品只报告本协议下的表现。尚未完成本产品的真人信效度或干预效果研究，不能从训练分数上升直接推断日常能力改善 |
+
+本次没有查到可直接赋予该网页的统一“MOT 神经科学认证”。实验方法、数据格式和临床效果证据应分别说明。程序测试与模拟观察者验证记录见 [VALIDATION.md](docs/VALIDATION.md)。
+
 ## 官网公开训练方法
 
 - [NeuroTracker 101](https://www.neurotrackerx.com/post/neurotracker-101) 描述高亮目标、同色运动、停下识别与反馈的流程，以及一组 20 轮的训练结构。
@@ -22,7 +48,7 @@ Three.js 的 MIT 许可要求在复制或分发相关软件时保留其版权和
 - [Understanding Your Scores](https://docs.neurotrackerx.com/how-to-use-neurotracker/understanding-your-scores) 将官方成绩定义为约 50% 试次可全部追踪正确的速度阈值，标准基线为三组 4 目标、8 秒的 Core。该文也说明观看距离和屏幕条件的要求，因此本项目不将自定义指数当作官方成绩或跨设备标准测量。
 - [Introducing NeuroTracker for Golfing Performance](https://www.neurotrackerx.com/post/introducing-neurotracker-for-golfing-performance) 介绍经典设置为 4 个目标加 4 个干扰球，运动 8 秒后识别，并区分立体 3D 所需的显示条件。
 
-官网网页和用户截图作为功能研究材料，未复制其品牌素材、宣传成绩或专有程序。本版本实现普通屏幕透视 3D，未实现其双目立体显示或验证其完整评分算法。
+官网网页、公开脚本和用户截图作为功能研究材料，未将其品牌素材、宣传成绩或专有程序加入产品分发目录。本版本实现普通屏幕透视 3D，未实现其双目立体显示或验证其完整评分算法。v2 的候选测评不是对商业品牌官方阈值算法的还原。
 
 ## 用户提供的 90 天手册
 
