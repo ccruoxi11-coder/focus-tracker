@@ -13,6 +13,7 @@ const baseUrl = process.env.FOCUS_LAB_URL || 'http://127.0.0.1:4173';
 
 async function openPage() {
   const context = await browser.newContext({ viewport: { width: 1240, height: 1000 }, acceptDownloads: true });
+  await context.addInitScript(() => localStorage.setItem('focus-lab.tour', 'seen'));
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.on('pageerror', error => pageErrors.push(error.message));

@@ -1,5 +1,5 @@
 import { loadData, saveData, defaultData, getPlan, getStats, dateKey, sessionSummary } from './model.js?v=2.0.0';
-import { TrainingView } from './training-ui.js?v=2.1.2';
+import { TrainingView } from './training-ui.js?v=3.0.0';
 import { openReplay } from './replay.js?v=2.0.3';
 import { exportTrialTSV, exportEventTSV, exportDataDictionary } from './protocol.js?v=2.0.0';
 import { t, getLocale, setLocale, applyStatic } from './i18n.js?v=1';
@@ -20,6 +20,7 @@ let leavingFor = null;
 let toastTimer;
 let pageMotion = null;
 let returnFocus = null;
+let primaryObserver = null;
 const routeKeys = { home: 'routeHome', dashboard: 'routeDashboard', training: 'routeTraining', history: 'routeHistory', plan: 'routePlan', guide: 'routeGuide', result: 'routeResult' };
 function L(zhText, enText) { return getLocale() === 'en' ? enText : zhText; }
 function reducedMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
@@ -54,7 +55,7 @@ function ballArtwork() {
   return `<div class="hero-balls" aria-hidden="true"><div class="hero-box"></div>${balls.map(([left,top,size]) => `<i class="hero-ball" style="left:${left}%;top:${top}%;width:${size}px;height:${size}px"></i>`).join('')}<span class="hero-cross">+</span></div>`;
 }
 function chart(sessions, id = '') {
-  if (!sessions.length) return `<div class="chart-empty"><strong>${L('你的第一条成长曲线，从这里开始', 'Your first curve starts here')}</strong><p>${L('完成练习或测评后，在相同条件下查看速度变化', 'After a saved session, matching conditions appear here.')}</p></div>`;
+  if (!sessions.length) return `<div class="chart-empty"><strong>${L('你的第一条成长曲线，从这里开始', 'Your first curve starts here')}</strong><p>${L('完成练习或测评后，在相同条件下查看速度变化', 'After a saved session, matching conditions appear here.')}</p><button class="button secondary small" data-action="quick">${L('先做 5 轮快速体验', 'Try 5 rounds')}</button></div>`;
   const values = sessions.slice(-12).map(item => ({ ...item, score: item.score ?? item.summary?.score ?? null }));
   const scored = values.map(item => item.score).filter(Number.isFinite);
   const high = Math.max(1, ...(scored.length ? scored : [1])) * 1.15;
@@ -150,11 +151,15 @@ function completeRecord(record) { return record.completed !== false && !['runnin
 function modeLabel(record) { return record.mode === 'assessment' ? L('受控测评', 'Controlled session') : record.mode === 'practice' ? record.settings?.trials === 5 ? L('快速体验', '5-round trial') : L('日常练习', 'Practice') : L('旧版练习', 'Earlier record'); }
 function renderHistory(filter = 'all') {
   const sessions = [...data.sessions].reverse().filter(item => filter === 'all' || (filter === 'legacy' ? !item.mode : item.mode === filter));
+  const empty = data.sessions.length
+    ? `<div class="empty-table"><strong>${L('这个分类里还没有记录', 'No records in this category')}</strong><p>${L('试试查看全部记录，已保存的数据都还在。', 'Try all records. Your saved data is still here.')}</p><button class="button secondary" id="clear-history-filter">${L('查看全部记录', 'View all records')}</button></div>`
+    : `<div class="empty-table"><strong>${L('从第一次练习，留下第一条记录', 'Your first practice starts your record')}</strong><p>${L('完成后，你可以在这里查看成绩、备注和逐轮详情。记录保存在当前浏览器。', 'After practice, find your result, notes, and rounds here. Records stay in this browser.')}</p><button class="button" data-action="quick">${L('先做 5 轮快速体验', 'Try 5 rounds')}</button></div>`;
   main.innerHTML = heading('留下练习的轨迹。', '分开查看练习、测评和旧版记录。', '<button class="button secondary small" data-action="export">备份 JSON</button>') + notice(storageError) + `
     <div class="export-row"><div class="setting-field"><label for="history-mode">${L('记录类型', 'Record type')}</label><select id="history-mode"><option value="all">${L('所有记录', 'All records')}</option><option value="practice">${L('日常练习', 'Practice')}</option><option value="assessment">${L('受控测评', 'Controlled session')}</option><option value="legacy">${L('旧版记录', 'Earlier records')}</option></select><p class="caption">${L('筛选只改变列表，不改已保存的记录。', 'Filtering changes the list only. Saved records stay as they are.')}</p></div><div class="export-actions"><button class="button ghost small" data-action="export-trials">导出逐轮表</button><button class="button ghost small" data-action="export-events">导出事件表</button><button class="button ghost small" data-action="export-dictionary">字段说明</button></div></div>
-    <section class="panel"><div class="panel-title"><h2>本机记录</h2><span>${sessions.length} 条</span></div>${sessions.length ? `<div class="table-wrap"><table><thead><tr><th>时间</th><th>类型 / 状态</th><th>有效 / 排除轮</th><th>速度结果</th><th>全对率</th><th>操作</th></tr></thead><tbody>${sessions.map(item => { const summary = summaryFor(item); const complete = completeRecord(item); return `<tr><td>${formatDate(item.finishedAt || item.updatedAt || item.startedAt)}</td><td><span class="status-pill ${complete ? item.mode === 'assessment' ? 'quick' : '' : 'partial'}">${modeLabel(item)}</span><div class="caption">${complete ? item.quality?.comparable === false ? '条件变化 · 不入趋势' : '已完成' : '未完成'}</div></td><td>${summary.totalTrials} / ${summary.invalidTrials || 0}</td><td>${complete ? fixed(summary.score) : '—'}<div class="caption">${item.mode === 'assessment' ? summary.stable && complete ? '实验阈值估计' : '估计条件不足' : '练习速度指数'}</div></td><td>${summary.accuracy}%</td><td><button class="text-link" data-result="${escape(item.id)}">查看详情</button></td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty-table">还没有这类记录。<div class="section-gap"><button class="button" data-action="train">开始练习</button></div></div>'}</section><div class="notice">旧版分数保留原值。新趋势按训练方式、起始速度、协议、评分版本和显示条件分组。逐轮表保留无效尝试，便于核对。</div>`;
+    <section class="panel"><div class="panel-title"><h2>本机记录</h2><span>${sessions.length} 条</span></div>${sessions.length ? `<div class="table-wrap"><table><thead><tr><th>时间</th><th>类型 / 状态</th><th>有效 / 排除轮</th><th>速度结果</th><th>全对率</th><th>操作</th></tr></thead><tbody>${sessions.map(item => { const summary = summaryFor(item); const complete = completeRecord(item); return `<tr><td>${formatDate(item.finishedAt || item.updatedAt || item.startedAt)}</td><td><span class="status-pill ${complete ? item.mode === 'assessment' ? 'quick' : '' : 'partial'}">${modeLabel(item)}</span><div class="caption">${complete ? item.quality?.comparable === false ? '条件变化 · 不入趋势' : '已完成' : '未完成'}</div></td><td>${summary.totalTrials} / ${summary.invalidTrials || 0}</td><td>${complete ? fixed(summary.score) : '—'}<div class="caption">${item.mode === 'assessment' ? summary.stable && complete ? '实验阈值估计' : '估计条件不足' : '练习速度指数'}</div></td><td>${summary.accuracy}%</td><td><button class="text-link" data-result="${escape(item.id)}">查看详情</button></td></tr>`; }).join('')}</tbody></table></div>` : empty}</section><div class="notice">旧版分数保留原值。新趋势按训练方式、起始速度、协议、评分版本和显示条件分组。逐轮表保留无效尝试，便于核对。</div>`;
   document.querySelector('#history-mode').value = filter;
   document.querySelector('#history-mode').addEventListener('change', event => renderHistory(event.target.value));
+  document.querySelector('#clear-history-filter')?.addEventListener('click', () => renderHistory('all'));
 }
 function renderResult() {
   const result = savedResult;
@@ -281,14 +286,30 @@ function setShell(showApp) {
 function stopPageMotion() {
   pageMotion?.stop?.();
   pageMotion = null;
+  main.style.removeProperty('transform');
+  main.style.removeProperty('opacity');
+}
+function updateMobileAction(next) {
+  primaryObserver?.disconnect();
+  primaryObserver = null;
+  const dock = document.querySelector('#mobile-primary');
+  dock.hidden = !['home', 'dashboard', 'plan', 'guide'].includes(next);
+  if (dock.hidden) return;
+  const scope = next === 'home' ? document.querySelector('.landing-hero') : main;
+  const inline = scope?.querySelector('[data-action="train"]');
+  if (!inline) return;
+  if (!('IntersectionObserver' in window)) { dock.hidden = true; return; }
+  primaryObserver = new IntersectionObserver(([entry]) => { dock.hidden = entry.isIntersecting; }, { threshold: 0 });
+  primaryObserver.observe(inline);
 }
 async function enterPage(element) {
   stopPageMotion();
+  const expectedRoute = route;
   if (!element || reducedMotion() || document.body.classList.contains('is-tracking')) return;
   try {
     const motion = await loadMotion();
-    if (!element.isConnected || document.body.classList.contains('is-tracking')) return;
-    pageMotion = motion.animate(element, { opacity: [0, 1], transform: ['translateY(8px)', 'translateY(0px)'] }, { duration: 0.2, ease: [0.16, 1, 0.3, 1] });
+    if (!element.isConnected || route !== expectedRoute || document.body.classList.contains('is-tracking')) return;
+    pageMotion = motion.animate(element, { opacity: [0, 1] }, { duration: 0.2, ease: [0.16, 1, 0.3, 1] });
   } catch { /* the page still works without the motion file */ }
 }
 function revealResult() {
@@ -321,17 +342,20 @@ function navigate(next) {
   if (trainingView) { trainingView.destroy(); trainingView = null; }
   document.body.classList.remove('is-tracking');
   route = next;
+  document.body.dataset.page = next;
   history.replaceState(null, '', '#' + next);
   document.querySelector('#breadcrumb').textContent = t(routeKeys[next]);
-  document.querySelectorAll('[data-page]').forEach(link => {
+  document.querySelectorAll('a[data-page], button[data-page]').forEach(link => {
     link.classList.toggle('active', link.dataset.page === next);
     if (link.dataset.page === next) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
   setShell(next !== 'home');
-  if (next === 'home') { window.scrollTo(0, 0); enterPage(document.querySelector('#landing-top')); return; }
+  if (next === 'home') { window.scrollTo(0, 0); updateMobileAction(next); enterPage(document.querySelector('#landing-top')); return; }
   try { if (!storageError) data = loadData(); } catch (error) { storageError = error.message; }
   ({ dashboard: renderDashboard, training: renderTraining, history: renderHistory, plan: renderPlan, guide: renderGuide, result: renderResult })[next]();
   window.scrollTo(0, 0);
+  updateMobileAction(next);
+  main.focus({ preventScroll: true });
   if (next !== 'training') enterPage(main);
 }
 document.addEventListener('click', event => {
@@ -355,7 +379,7 @@ document.addEventListener('click', event => {
     document.getElementById(scroll.dataset.scroll)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
     return;
   }
-  const nav = event.target.closest('[data-page]');
+  const nav = event.target.closest('a[data-page], button[data-page]');
   if (nav) { event.preventDefault(); if (nav.dataset.page !== route) navigate(nav.dataset.page); return; }
   const action = event.target.closest('[data-action]');
   if (action) {

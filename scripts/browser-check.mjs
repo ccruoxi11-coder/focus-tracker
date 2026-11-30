@@ -6,6 +6,7 @@ const output = new URL('../test-results/', import.meta.url);
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ ...(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : {}), headless: true, args: ['--enable-unsafe-swiftshader'] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1050 }, acceptDownloads: true });
+await context.addInitScript(() => localStorage.setItem('focus-lab.tour', 'seen'));
 const page = await context.newPage();
 const baseUrl = process.env.FOCUS_LAB_URL || 'http://127.0.0.1:4173';
 const errors = [];
@@ -32,7 +33,7 @@ try {
   await page.getByRole('heading', { name: '每一次专注，都算数。' }).waitFor();
   await page.evaluate(() => localStorage.setItem('focus-tracker.v1', JSON.stringify({ version: 1, settings: { targets: 4, trials: 20, speed: 0.8, trackingSeconds: 8 }, plan: { startDate: '2026-11-23', weeklyGoal: 6 }, sessions: [{ id: 'legacy-preservation-test', finishedAt: '2026-11-25T12:00:00Z', durationSeconds: 360, completed: true, settings: { targets: 4, trials: 20, speed: 0.8, trackingSeconds: 8 }, summary: { score: 0.731, accuracy: 50, totalTrials: 20, correctTrials: 10, totalHits: 60, totalTargets: 80 }, trials: Array.from({ length: 20 }, (_, index) => ({ speed: 0.8, correct: index % 2 === 0, hits: index % 2 === 0 ? 4 : 2, targetCount: 4 })), note: '旧记录保留' }] })));
   await page.reload();
-  await page.locator('#main-content [data-action="quick"]').click();
+  await page.locator('#main-content .week-panel [data-action="quick"]').click();
   await page.locator('#targets').selectOption('2');
   await page.locator('#trackingSeconds').selectOption('5');
   await page.screenshot({ path: fileURLToPath(new URL('v2-practice.png', output)), fullPage: true });
@@ -104,7 +105,7 @@ try {
   await page.screenshot({ path: fileURLToPath(new URL('v2-assessment-result.png', output)), fullPage: true });
   await page.locator('.sidebar nav [data-page="dashboard"]').click();
   await page.locator('.chart-svg').waitFor();
-  assert.equal(await page.locator('.chart-svg circle').count(), 1);
+  assert.equal(await page.locator('.chart-svg .chart-point').count(), 1);
   await page.locator('.sidebar nav [data-page="history"]').click();
   const trials = await exportFile('export-trials');
   assert.match(trials.name, /trials\.tsv$/);
@@ -114,6 +115,7 @@ try {
   assert.equal(JSON.parse((await exportFile('export-dictionary')).content).BIDSCompliance, false);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ['dashboard', 'training', 'history', 'plan', 'guide']) {
+    if (route !== 'training' && await page.locator('body').getAttribute('data-page') === 'training') await page.locator('#help-button').click();
     await page.locator(`.sidebar nav [data-page="${route}"]`).click();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, route + ' mobile overflow');
     await page.screenshot({ path: fileURLToPath(new URL(`v2-mobile-${route}.png`, output)), fullPage: true });

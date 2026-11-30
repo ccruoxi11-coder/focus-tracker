@@ -40,14 +40,15 @@ export class TrainingView {
     const settings = this.data.settings;
     this.container.innerHTML = heading(tx('把注意力，留给目标。', 'Keep attention on the targets.'), tx('先选择练习或测评，再开始一次专注。', 'Choose practice or a controlled session, then start.'), `<button class="button ghost small" data-action="guide">${tx('方法说明', 'Method')}</button>`) + `
       <div class="mode-row"><div class="setting-field"><label for="training-mode">${tx('训练方式', 'Mode')}</label><select id="training-mode"><option value="practice">${tx('日常练习', 'Practice')}</option><option value="assessment">${tx('受控测评 · 实验协议', 'Controlled session')}</option></select></div><div class="landing-actions"><button class="button ghost small" type="button" id="tour-button">${tx('查看引导', 'Show guide')}</button><button class="button ghost small" type="button" id="demo-button">${tx('演示三个阶段', 'Preview the 3 phases')}</button></div><p id="mode-description"></p><p id="session-preview"></p></div>
-      <div class="training-layout"><div id="training-surface">
-        <section class="arena-card" id="arena-card"><div class="arena-top"><strong id="speed-label">${tx('当前速度', 'Speed')} ${settings.speed.toFixed(2)}</strong><span id="round-label">${tx('准备开始', 'Ready')}</span><div class="arena-controls"><button id="pause-button" disabled>${tx('暂停', 'Pause')}</button><button id="fullscreen-button">${tx('全屏', 'Full screen')}</button></div></div>
-          <div class="arena" id="arena" tabindex="0" aria-label="${tx('训练画面，数字键选择目标，回车确认', 'Training picture. Number keys select, Enter confirms.')}"><div class="arena-message" id="arena-message"><div class="arena-symbol">◎</div><h2>${tx('准备好追踪了吗？', 'Ready to track?')}</h2><p id="start-description">${tx('记住高亮目标，跟随它们移动，停下后再选出目标。', 'Remember the lit targets, follow them, then select them.')}</p><button class="button" id="start-button">${tx('开始练习', 'Start practice')}</button></div></div>
+      <div class="training-layout"><div id="training-surface" data-phase="idle">
+        <section class="arena-card" id="arena-card"><div class="arena-top"><strong id="speed-label">${tx('当前速度', 'Speed')} ${settings.speed.toFixed(2)}</strong><span id="round-label">${tx('准备开始', 'Ready')}</span><div class="arena-controls"><button id="pause-button" disabled>${tx('暂停', 'Pause')}</button><button id="fullscreen-button">${tx('全屏', 'Full screen')}</button><button id="quit-button" disabled aria-label="${tx('结束并保留记录', 'Stop and keep the record')}">${tx('结束', 'Stop')}</button></div></div>
+          <div class="arena" id="arena" tabindex="0" aria-label="${tx('训练画面，数字键选择目标，回车确认', 'Training picture. Number keys select, Enter confirms.')}"><div class="arena-message" id="arena-message"><div class="arena-symbol">◎</div><h2>${tx('准备好追踪了吗？', 'Ready to track?')}</h2><p id="start-description">${tx('记住高亮目标，跟随它们移动，停下后再选出目标。', 'Remember the lit targets, follow them, then select them.')}</p></div></div>
           <div class="arena-hint"><strong id="phase-label" aria-live="polite">${tx('选择设置，准备开始', 'Choose the setup, then start')}</strong><span id="next-action"></span><div class="phase-steps"><span data-phase="identify">${tx('识别目标', 'Identify')}</span><span data-phase="track">${tx('持续追踪', 'Track')}</span><span data-phase="recall">${tx('回忆选择', 'Select')}</span></div></div><div class="trial-progress" id="trial-progress"></div>
         </section>
+        <div class="training-answer-dock"><div class="training-answer-start"><p>${tx('设置就绪后，开始这一轮专注。', 'Ready when you are.')}</p><button class="button" id="start-button">${tx('开始练习', 'Start practice')}</button></div><div class="training-answer-select">
         <div class="selection-row" aria-label="${tx('选择球的编号', 'Ball numbers')}">${Array.from({ length: 8 }, (_, id) => `<button class="number-button" data-ball="${id}" disabled aria-label="${tx(`选择${id + 1}号球`, `Select ball ${id + 1}`)}" aria-pressed="false">${id + 1}</button>`).join('')}</div>
         <div class="recall-actions"><p id="selection-label">${tx('停下后，可点球体、编号或数字键 1–8。', 'When they stop, click a ball, a number, or press keys 1–8.')}</p><button class="button" id="submit-button" disabled>${tx('确认选择', 'Confirm')} <span id="selection-count">0 / ${settings.targets}</span></button></div>
-        <p id="training-save-status" class="caption" role="status">${tx('每轮自动保存到当前浏览器。', 'Each round is saved in this browser.')}</p>
+        </div></div><p id="training-save-status" class="caption" role="status">${tx('每轮自动保存到当前浏览器。', 'Each round is saved in this browser.')}</p>
       </div>
       <aside class="panel settings-panel"><div class="settings-title"><h3>${tx('本次设置', 'This setup')}</h3><p class="caption" id="settings-summary">${tx('8 个球 · 普通屏幕三维透视', '8 balls · screen perspective')}</p></div>
         <div class="setting-field"><label for="targets">${tx('追踪目标', 'Targets')}</label><select id="targets"><option value="2">${tx('2 个 · 入门', '2 · easier')}</option><option value="3">${tx('3 个 · 进阶', '3 · harder')}</option><option value="4">${tx('4 个 · 标准', '4 · standard')}</option></select></div>
@@ -57,7 +58,7 @@ export class TrainingView {
         <button class="button secondary wide" id="save-settings">${tx('应用设置', 'Apply setup')}</button>
         <div class="calibration-status"><h3>${tx('显示与观看条件', 'Display and distance')}</h3><p class="caption" id="calibration-status"></p><button class="button secondary wide" id="open-calibration">${tx('校准显示条件', 'Calibrate the display')}</button></div>
         <label class="check-label" id="distance-check-row" hidden><input type="checkbox" id="distance-confirm">${tx('我已保持校准时的坐姿和观看距离', 'I am keeping the calibrated seat and distance')}</label>
-        <hr><h3>${tx('中断后重新开始本轮', 'An interruption restarts this round')}</h3><p class="caption">${tx('暂停、切到后台或画面停顿时，当前未答轮作废。继续时以相同难度重新随机，不影响下一轮速度。', 'Pause, leaving the page, or a stalled frame drops the unanswered round. Continue rebuilds it at the same speed.')}</p><p class="caption" id="assessment-note"></p><button class="text-button" id="quit-button" disabled>${tx('结束并保留记录', 'Stop and keep the record')}</button>
+        <hr><h3>${tx('中断后重新开始本轮', 'An interruption restarts this round')}</h3><p class="caption">${tx('暂停、切到后台或画面停顿时，当前未答轮作废。继续时以相同难度重新随机，不影响下一轮速度。', 'Pause, leaving the page, or a stalled frame drops the unanswered round. Continue rebuilds it at the same speed.')}</p><p class="caption" id="assessment-note"></p>
       </aside></div><div id="training-error" role="alert"></div>
       <dialog id="calibration-dialog" class="calibration-dialog"><h2>${tx('校准显示条件', 'Calibrate the display')}</h2><p>${tx('将标准卡片竖放在屏幕前，调整轮廓宽度，使短边与实物一致。也可用尺量短边 53.98 毫米。', 'Hold a card against the screen and match the outline to its short edge, or measure 53.98 mm.')}</p><div class="calibration-reference-wrap"><div id="calibration-reference" aria-hidden="true"><span>53.98 mm</span></div></div>
         <div class="setting-field"><label for="reference-px">轮廓宽度 <output id="reference-value">200</output> 像素</label><input id="reference-px" type="range" min="100" max="${Math.max(250, Math.min(400, innerWidth - 100))}" step="1" value="200"></div>
@@ -216,6 +217,7 @@ export class TrainingView {
       this.$('#start-button').setAttribute('aria-busy', 'true');
       this.$('#demo-button').disabled = true;
       this.$('#start-button').textContent = tx('检查画面刷新…', 'Checking the display…');
+      if (matchMedia('(max-width: 760px)').matches) this.$('#arena-card').scrollIntoView({ block: 'start', behavior: 'instant' });
       const preflight = await this.preflight();
       if (this.destroyed) return;
       if (mode !== this.mode || document.hidden) throw new Error('开始条件已改变，请重新开始。');
@@ -278,6 +280,9 @@ export class TrainingView {
 
   update(state) {
     if (this.destroyed) return;
+    const surface = this.$('#training-surface');
+    const phase = state.paused ? 'paused' : state.phase;
+    if (surface.dataset.phase !== phase) surface.dataset.phase = phase;
     const trial = state.current;
     const count = state.protocol.settings.targets;
     this.$('#speed-label').textContent = tx('当前速度 ', 'Speed ') + (trial?.speed || state.speed).toFixed(2);
@@ -371,6 +376,7 @@ export class TrainingView {
     const button = this.$('#demo-button');
     button.disabled = true;
     button.setAttribute('aria-busy', 'true');
+    if (matchMedia('(max-width: 760px)').matches) this.$('#arena-card').scrollIntoView({ block: 'start', behavior: 'instant' });
     const overlay = this.$('#arena-message');
     overlay.hidden = true;
     const targets = [0, 3, 5];
