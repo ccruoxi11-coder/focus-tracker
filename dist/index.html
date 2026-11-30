@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="./style.css?v=2.0.0">
   <link rel="stylesheet" href="./landing.css?v=2.0.2">
   <link rel="stylesheet" href="./jelly.css?v=1.1">
+  <link rel="stylesheet" href="./vendor/driver.css">
+  <link rel="stylesheet" href="./ui.css?v=2">
 </head>
 <body>
   <div id="landing">
@@ -19,25 +21,28 @@
         <span>focus<span class="brand-light">lab</span><small>多目标追踪</small></span>
       </a>
       <nav class="landing-nav" aria-label="产品介绍">
-        <a href="#method" data-scroll="method">怎么练</a>
-        <a href="#modes" data-scroll="modes">两种训练</a>
-        <a href="#scoring" data-scroll="scoring">评分依据</a>
-        <a href="#audience" data-scroll="audience">适合怎么用</a>
-        <a href="#records" data-scroll="records">留下什么</a>
+        <a href="#method" data-scroll="method" data-i18n="navMethod">怎么练</a>
+        <a href="#modes" data-scroll="modes" data-i18n="navModes">两种训练</a>
+        <a href="#scoring" data-scroll="scoring" data-i18n="navScore">评分依据</a>
+        <a href="#audience" data-scroll="audience" data-i18n="navUse">适合怎么用</a>
+        <a href="#records" data-scroll="records" data-i18n="navRecords">留下什么</a>
       </nav>
-      <a class="button small" href="#training" data-page="training">进入训练</a>
+      <button class="button ghost small lang-toggle" type="button" data-i18n="langButton">EN</button>
+      <a class="button small" href="#training" data-page="training" data-i18n="enter">进入训练</a>
     </header>
 
     <main id="landing-top">
       <section class="landing-hero">
         <div class="landing-copy">
           <p class="eyebrow">Focus Lab · 多目标追踪</p>
-          <h1>把该看住的，<br>看住。</h1>
-          <p class="landing-lead">八个球在三维空间里穿行。先记住被点亮的几个，颜色收回去之后继续跟随，停下后再把它们找回来。下一轮的快慢，跟着这一轮的结果走。</p>
+          <h1 data-i18n="heroTitle">把该看住的，看住。</h1>
+          <p class="landing-lead" data-i18n="lead">八个球里记住亮起的目标，跟着走，停下后再选出来。</p>
           <div class="landing-actions">
-            <button class="button" type="button" data-action="train">开始追踪训练</button>
-            <button class="button secondary" type="button" data-action="quick">5 轮快速体验</button>
+            <button class="button" type="button" data-action="train" data-i18n="startPractice">开始练习</button>
+            <button class="button secondary" type="button" data-action="quick" data-i18n="quick">5 轮快速体验</button>
+            <button class="button ghost" type="button" data-action="assess" data-i18n="assess">受控测评</button>
           </div>
+          <p class="landing-note"><button class="text-link" type="button" id="open-tour" data-i18n="tour">查看引导</button></p>
           <p class="landing-note">速度是本应用里的相对尺度，用来回看同一次练习条件。它不是综合认知分数，也不能代替医学判断。</p>
           <ul class="landing-facts" aria-label="练习里实际会遇到的设置">
             <li><strong>8</strong><span>个同时运动的球</span></li>
@@ -66,18 +71,18 @@
         <ol class="landing-steps">
           <li>
             <span>01</span>
-            <h3>识别目标</h3>
-            <p>开场几秒，要看住的球会亮起来。先把它们记下来。</p>
+            <h3 data-i18n="stepRemember">识别目标</h3>
+            <p data-i18n="stepRememberBody">开场几秒，要看住的球会亮起来。</p>
           </li>
           <li>
             <span>02</span>
-            <h3>持续追踪</h3>
-            <p>颜色消失后，八个球看起来一样。只靠运动，继续跟着最初的那几个。</p>
+            <h3 data-i18n="stepTrack">持续追踪</h3>
+            <p data-i18n="stepTrackBody">颜色消失后，只靠运动继续跟着。</p>
           </li>
           <li>
             <span>03</span>
-            <h3>停下再选</h3>
-            <p>运动停止后，用编号、点击或键盘 1–8 选出目标，回车确认。</p>
+            <h3 data-i18n="stepPick">停下再选</h3>
+            <p data-i18n="stepPickBody">停下后，用点击、编号或数字键 1–8 选出目标，再确认。</p>
           </li>
         </ol>
       </section>
@@ -89,13 +94,13 @@
           <article>
             <p class="tag">日常练习</p>
             <h3>按自己的节奏开始。</h3>
-            <p>可以选择 2、3 或 4 个目标，做 5 轮热身，或做 20 个有效轮的标准练习。全部选对，下一轮稍快；有遗漏，下一轮稍慢。完整的 20 轮会计入 90 天计划。</p>
+            <p data-i18n="practiceBody">可选 2、3 或 4 个目标，做 5 轮或 20 轮。完整的 20 轮计入 90 天计划。</p>
             <button class="button" type="button" data-action="train">开始今日训练</button>
           </article>
           <article>
             <p class="tag">候选受控测评</p>
             <h3>条件固定，估计可以留空。</h3>
-            <p>固定 8 球、4 个目标、2 秒识别、8 秒追踪。开始前校准显示，并确认坐姿和观看距离。这是本版本待验证的实验流程：有效轮、方向反转或画面质量不够时，速度估计会留空，而不是凑出一个数。</p>
+            <p data-i18n="assessBody">固定 4 个目标。开始前必须校准并确认观看距离。条件不够时估计留空。</p>
             <button class="button secondary" type="button" data-action="assess">按测评条件开始</button>
           </article>
         </div>
@@ -104,7 +109,8 @@
       <section class="landing-section landing-scoring" id="scoring">
         <div class="landing-kicker">评分依据</div>
         <h2>这个数是怎么来的。</h2>
-        <p>受控测评的成绩，是本应用在自有任务和相对速度尺度上估计的速度阈值。它不是 NeuroTracker / NeuroTrackerX 官方分数，也不能与其成绩互换，也不是医学诊断。</p>
+        <div class="lang-en"><p>A controlled-session score is this app’s own speed-threshold estimate. It is not a NeuroTracker or NeuroTrackerX official score, it cannot be swapped with those results, and it is not a medical diagnosis. The practice result is a separate speed index. When the round, reversal, or quality rules are not met, the estimate stays empty.</p></div>
+        <p class="lang-zh">受控测评的成绩，是本应用在自有任务和相对速度尺度上估计的速度阈值。它不是 NeuroTracker / NeuroTrackerX 官方分数，也不能与其成绩互换，也不是医学诊断。</p>
         <p>候选规则采用心理物理学中常见的「一对一对」（1-up/1-down）自适应阶梯思路（Levitt, 1971）：有效试次全部选对则升速，否则降速。在满足本协议的轮数、反转和边界规则后，取最后 6 次反转速度的几何平均值作为估计。</p>
         <p>任务结构（多目标追踪、先标记再运动、最后识别）参考已发表的三维多目标追踪速度阈值研究（如 Faubert, 2013；Plourde, Corbeil &amp; Faubert, 2017）。具体轮数、步长、起始速度、停止规则和估计公式由本产品独立规定，也尚未完成本产品的真人信度、效度与常模研究。</p>
         <p>日常练习另行计算速度指数，不是这套阈值估计。</p>
@@ -179,17 +185,17 @@
       <a class="brand" href="#dashboard" data-page="dashboard" aria-label="Focus Lab 训练总览"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 5H5v9M29 5h6v9M5 26v9h9M35 26v9h-9"/><circle cx="20" cy="20" r="7"/><circle cx="20" cy="20" r="2"/></svg><span>focus<span class="brand-light">lab</span><small>ATTENTION IN MOTION</small></span></a>
       <div class="workspace-label">个人训练空间</div>
       <nav aria-label="主导航">
-        <a href="#home" data-page="home"><span class="nav-icon">⌂</span>产品介绍</a>
-        <a href="#dashboard" data-page="dashboard"><span class="nav-icon">◫</span>训练总览</a>
-        <a href="#training" data-page="training"><span class="nav-icon">◎</span>追踪训练<span class="nav-tag">3D</span></a>
-        <a href="#history" data-page="history"><span class="nav-icon">▥</span>成绩记录</a>
-        <a href="#plan" data-page="plan"><span class="nav-icon">▦</span>90 天计划</a>
-        <a href="#guide" data-page="guide"><span class="nav-icon">◇</span>训练指南</a>
+        <a href="#home" data-page="home"><span class="nav-icon">⌂</span><span data-i18n="routeHome">产品介绍</span></a>
+        <a href="#dashboard" data-page="dashboard"><span class="nav-icon">◫</span><span data-i18n="routeDashboard">训练总览</span></a>
+        <a href="#training" data-page="training"><span class="nav-icon">◎</span><span data-i18n="routeTraining">追踪训练</span><span class="nav-tag">3D</span></a>
+        <a href="#history" data-page="history"><span class="nav-icon">▥</span><span data-i18n="routeHistory">成绩记录</span></a>
+        <a href="#plan" data-page="plan"><span class="nav-icon">▦</span><span data-i18n="routePlan">90 天计划</span></a>
+        <a href="#guide" data-page="guide"><span class="nav-icon">◇</span><span data-i18n="routeGuide">训练指南</span></a>
       </nav>
       <div class="sidebar-bottom"><div class="local-badge"><span></span>记录保存在当前浏览器</div><button id="export-button" class="text-button" type="button">导出训练数据 <span>↗</span></button><div class="profile"><span class="avatar">F</span><div>我的专注练习<small>个人版 · 本地记录</small></div></div></div>
     </aside>
     <div class="main-shell">
-      <header class="topbar"><span id="breadcrumb">训练总览</span><div><a class="text-link" href="#home" data-page="home">产品介绍</a><span class="time-label" id="date-label"></span><button class="icon-button" id="help-button" type="button" aria-label="打开训练指南">?</button><span class="avatar avatar-small">F</span></div></header>
+      <header class="topbar"><span id="breadcrumb">训练总览</span><div><button class="button ghost small lang-toggle" type="button" data-i18n="langButton">EN</button><a class="text-link" href="#home" data-page="home"><span data-i18n="routeHome">产品介绍</span></a><span class="time-label" id="date-label"></span><button class="icon-button" id="help-button" type="button" aria-label="打开训练指南">?</button><span class="avatar avatar-small">F</span></div></header>
       <main id="main-content" tabindex="-1"></main>
       <footer class="app-footer"><span>FOCUS LAB / MULTIPLE OBJECT TRACKING</span><span>独立练习版本 · <a href="#home" data-page="home">产品介绍</a> · <a href="#guide" data-page="guide">方法与开源来源</a></span></footer>
     </div>
@@ -207,6 +213,6 @@
       document.body.classList.toggle('is-landing', showLanding);
     })();
   </script>
-  <script type="module" src="./app.js?v=2.0.3"></script>
+  <script type="module" src="./app.js?v=2.1.2"></script>
 </body>
 </html>
