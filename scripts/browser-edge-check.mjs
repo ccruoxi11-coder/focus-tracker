@@ -85,7 +85,7 @@ async function resumeAndCheck(page, prior, invalidCount) {
 async function submitTargets(page) {
   const snapshot = await record(page);
   assert.equal(current(snapshot).phases.at(-1).phase, 'recall');
-  for (const id of current(snapshot).targets) await page.locator(`[data-ball="${id}"]`).click();
+  for (const id of current(snapshot).targets) await page.locator(`#main-content [data-ball="${id}"]`).click();
   await page.locator('#submit-button').click();
 }
 
@@ -195,7 +195,7 @@ try {
   await scenario('webgl-context-loss', async page => {
     await begin(page, 'assessment');
     const actualLoss = await page.evaluate(() => {
-      const canvas = document.querySelector('canvas');
+      const canvas = document.querySelector('#main-content canvas');
       const extension = canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context');
       if (extension) extension.loseContext();
       else canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));

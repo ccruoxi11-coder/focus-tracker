@@ -1,4 +1,4 @@
-# Focus Lab 多目标追踪练习 v2
+ Focus Lab 多目标追踪练习 v2
 
 独立中文网页版，包含三维多目标追踪、日常练习、候选受控测评、原始记录、轨迹回放与 90 天计划。运行训练不需要云端 API key 或后端服务。协议与评分由本项目独立实现，受控测评尚未建立真人重测信度、效度或常模。
 
@@ -32,6 +32,20 @@ node scripts/serve.mjs
 
 这些轮数、步长、停止和质量规则属于本产品待验证的候选设计。“稳定”只表示满足当前程序规则。速度为本应用的相对尺度，不等于 NeuroTracker 官方分数、综合认知分或医学诊断。
 
+
+## 评分依据
+
+Focus Lab 的成绩是本应用在自有任务和相对速度尺度上估计的速度阈值，不是 NeuroTracker / NeuroTrackerX 官方分数，也不能与其成绩互换。受控测评的候选规则采用心理物理学中常见的「一对一对」（1-up/1-down）自适应阶梯思路（Levitt, 1971）：有效试次全部选对则升速，否则降速；在满足本协议的轮数、反转和边界规则后，取最后 6 次反转速度的几何平均值作为估计。任务结构（多目标追踪、先标记再运动、最后识别）参考已发表的三维多目标追踪速度阈值研究（如 Faubert, 2013；Plourde, Corbeil & Faubert, 2017），但具体轮数、步长、起始速度、停止规则和估计公式由本产品独立规定，也尚未完成本产品的真人信度、效度与常模研究。该分数不是医学诊断。
+
+日常练习的成绩不是上面的阈值估计，而是本应用的练习速度指数。有效轮全部选对则升速，否则降速，倍率按已经计入的有效轮变化：前 5 轮为 1.15，第 6–10 轮为 1.10，其后为 1.05，速度限制在 0.1–4.0。指数取这些有效轮后半段速度的几何平均。它不使用一对一对的反转记录，也不取最后 6 次反转速度的几何平均。只有受控测评使用上面的一对一对阶梯，并在轮数、反转和边界规则都满足时，才把最后 6 次反转速度的几何平均值当作估计。条件不足时估计留空，不会改填练习速度指数。
+
+参考文献：
+
+1. Levitt, H. (1971). Transformed up-down methods in psychoacoustics. The Journal of the Acoustical Society of America, 49(2B), 467–477. https://doi.org/10.1121/1.1912375
+2. Faubert, J. (2013). Professional athletes have extraordinary skills for rapidly learning complex and neutral dynamic visual scenes. Scientific Reports, 3, 1154. https://doi.org/10.1038/srep01154
+3. Plourde, M., Corbeil, M.-E., & Faubert, J. (2017). Effect of age and stereopsis on a multiple-object tracking task. PLoS ONE, 12(12), e0188373. https://doi.org/10.1371/journal.pone.0188373
+
+以上文献只说明阶梯思路和已发表的三维多目标追踪任务结构。它们不是本产品的用户结果，也不能把 Focus Lab 的速度换成那些研究或商业程序的分数。界面说明见产品首页「评分依据」与指南中的同一段落。
 ## 呈现质量与显示条件
 
 `TrackingEngine` 的画面刷新回调驱动 `SessionRunner` 进入识别、追踪、回忆和反馈阶段，阶段结束与运动使用同一刷新时间基准。浏览器保存的是呈现时间估计与帧间隔，无法直接测出屏幕物理发光时刻。

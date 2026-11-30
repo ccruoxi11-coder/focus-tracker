@@ -1,4 +1,4 @@
-# 检索与实现来源
+ 检索与实现来源
 
 以下仓库已通过 GitHub 连接器检查 README、仓库文件和可用的许可证正文。训练网页的运行库为 Three.js；另使用工具分析公开前端，研究项目用于判断玩法、测量结构与可复用范围。未将其他项目的任务代码或原站程序放入训练产品分发目录。
 
@@ -40,6 +40,16 @@ webcrack 的 [README](https://github.com/j4k0xb/webcrack/blob/163192db78d1953991
 
 本次没有查到可直接赋予该网页的统一“MOT 神经科学认证”。实验方法、数据格式和临床效果证据应分别说明。程序测试与模拟观察者验证记录见 [VALIDATION.md](docs/VALIDATION.md)。
 
+
+## 评分依据的公开文献
+
+本产品未采用 NeuroTracker / NeuroTrackerX 未公开的商业评分或常模算法。页面与指南中的「评分依据」只引用已发表方法，作为独立规定协议的正当出处：
+
+1. Levitt, H. (1971). Transformed up-down methods in psychoacoustics. The Journal of the Acoustical Society of America, 49(2B), 467–477. https://doi.org/10.1121/1.1912375 — 一对一对（1-up/1-down）自适应阶梯思路。
+2. Faubert, J. (2013). Professional athletes have extraordinary skills for rapidly learning complex and neutral dynamic visual scenes. Scientific Reports, 3, 1154. https://doi.org/10.1038/srep01154 — 已发表的三维多目标追踪速度阈值研究。
+3. Plourde, M., Corbeil, M.-E., & Faubert, J. (2017). Effect of age and stereopsis on a multiple-object tracking task. PLoS ONE, 12(12), e0188373. https://doi.org/10.1371/journal.pone.0188373 — 同样任务结构（先标记、再运动、最后识别）的已发表研究。
+
+具体轮数、步长、起始速度、停止规则和估计公式由本产品独立规定。上述文献不是本产品的用户结果，也不能把 Focus Lab 的速度换成那些研究或商业程序的分数。
 ## 官网公开训练方法
 
 - [NeuroTracker 101](https://www.neurotrackerx.com/post/neurotracker-101) 描述高亮目标、同色运动、停下识别与反馈的流程，以及一组 20 轮的训练结构。

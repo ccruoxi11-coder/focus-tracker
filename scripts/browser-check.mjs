@@ -7,6 +7,7 @@ await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ ...(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : {}), headless: true, args: ['--enable-unsafe-swiftshader'] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1050 }, acceptDownloads: true });
 const page = await context.newPage();
+const baseUrl = process.env.FOCUS_LAB_URL || 'http://127.0.0.1:4173';
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -16,22 +17,22 @@ async function answer(correct) {
   const trial = (await active()).trials.at(-1);
   const ids = trial.targets.slice();
   if (!correct) ids[0] = Array.from({ length: 8 }, (_, id) => id).find(id => !ids.includes(id));
-  for (const id of ids) await page.locator(`[data-ball="${id}"]`).click();
+  for (const id of ids) await page.locator(`#main-content [data-ball="${id}"]`).click();
   await page.locator('#submit-button').click();
 }
 async function exportFile(action) {
   const wait = page.waitForEvent('download');
-  await page.locator(`[data-action="${action}"]`).click();
+  await page.locator(`#main-content [data-action="${action}"]`).click();
   const download = await wait;
   return { name: download.suggestedFilename(), content: await readFile(await download.path(), 'utf8') };
 }
 try {
   await page.clock.install({ time: new Date('2026-11-26T08:00:00Z') });
-  await page.goto('http://127.0.0.1:4173');
+  await page.goto(baseUrl + '/#dashboard');
   await page.getByRole('heading', { name: '每一次专注，都算数。' }).waitFor();
   await page.evaluate(() => localStorage.setItem('focus-tracker.v1', JSON.stringify({ version: 1, settings: { targets: 4, trials: 20, speed: 0.8, trackingSeconds: 8 }, plan: { startDate: '2026-11-23', weeklyGoal: 6 }, sessions: [{ id: 'legacy-preservation-test', finishedAt: '2026-11-25T12:00:00Z', durationSeconds: 360, completed: true, settings: { targets: 4, trials: 20, speed: 0.8, trackingSeconds: 8 }, summary: { score: 0.731, accuracy: 50, totalTrials: 20, correctTrials: 10, totalHits: 60, totalTargets: 80 }, trials: Array.from({ length: 20 }, (_, index) => ({ speed: 0.8, correct: index % 2 === 0, hits: index % 2 === 0 ? 4 : 2, targetCount: 4 })), note: '旧记录保留' }] })));
   await page.reload();
-  await page.locator('[data-action="quick"]').click();
+  await page.locator('#main-content [data-action="quick"]').click();
   await page.locator('#targets').selectOption('2');
   await page.locator('#trackingSeconds').selectOption('5');
   await page.screenshot({ path: fileURLToPath(new URL('v2-practice.png', output)), fullPage: true });
@@ -50,7 +51,7 @@ try {
   for (let trial = 0; trial < 5; trial++) {
     await page.clock.runFor(7700);
     assert.match(await page.locator('#phase-label').textContent(), /请选择/);
-    assert.equal(await page.locator('[data-label-ball]').count(), 8);
+    assert.equal(await page.locator('#main-content [data-label-ball]').count(), 8);
     if (trial === 0) await page.screenshot({ path: fileURLToPath(new URL('v2-recall.png', output)), fullPage: true });
     await answer(trial % 2 === 0);
     await page.clock.runFor(1600);
@@ -65,15 +66,15 @@ try {
   assert.equal(data.sessions[0].summary.score, 0.731);
   await page.locator('#session-note').fill('v2 浏览器验收备注');
   await page.locator('#save-note').click();
-  await page.locator('[data-replay="1"]').click();
+  await page.locator('#main-content [data-replay="1"]').click();
   await page.locator('[data-replay-action="endpoint"]').click();
   await page.locator('[data-replay-close]').click();
   await page.reload();
-  await page.locator('[data-page="history"]').click();
-  await page.locator(`[data-result="${practice.id}"]`).click();
+  await page.locator('.sidebar nav [data-page="history"]').click();
+  await page.locator(`#main-content [data-result="${practice.id}"]`).click();
   assert.equal(await page.locator('#session-note').inputValue(), 'v2 浏览器验收备注');
   console.log('practice, interruption, legacy preservation, notes and replay passed');
-  await page.locator('[data-action="train"]').click();
+  await page.locator('#main-content [data-action="train"]').click();
   await page.locator('#training-mode').selectOption('assessment');
   await page.locator('#open-calibration').click();
   await page.locator('#viewing-distance').fill('55');
@@ -101,10 +102,10 @@ try {
   assert.equal(assessment.calibration.viewingDistanceCm, 55);
   assert.notEqual(assessment.comparisonKey, practice.comparisonKey);
   await page.screenshot({ path: fileURLToPath(new URL('v2-assessment-result.png', output)), fullPage: true });
-  await page.locator('[data-page="dashboard"]').click();
+  await page.locator('.sidebar nav [data-page="dashboard"]').click();
   await page.locator('.chart-svg').waitFor();
   assert.equal(await page.locator('.chart-svg circle').count(), 1);
-  await page.locator('[data-page="history"]').click();
+  await page.locator('.sidebar nav [data-page="history"]').click();
   const trials = await exportFile('export-trials');
   assert.match(trials.name, /trials\.tsv$/);
   assert.match(trials.content, /motion_seed/);
@@ -113,7 +114,7 @@ try {
   assert.equal(JSON.parse((await exportFile('export-dictionary')).content).BIDSCompliance, false);
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ['dashboard', 'training', 'history', 'plan', 'guide']) {
-    await page.locator(`[data-page="${route}"]`).click();
+    await page.locator(`.sidebar nav [data-page="${route}"]`).click();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, route + ' mobile overflow');
     await page.screenshot({ path: fileURLToPath(new URL(`v2-mobile-${route}.png`, output)), fullPage: true });
   }

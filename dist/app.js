@@ -1,10 +1,10 @@
 import { loadData, saveData, defaultData, getPlan, getStats, dateKey, sessionSummary } from './model.js?v=2.0.0';
 import { TrainingView } from './training-ui.js?v=2.0.0';
-import { openReplay } from './replay.js?v=2.0.0';
+import { openReplay } from './replay.js?v=2.0.3';
 import { exportTrialTSV, exportEventTSV, exportDataDictionary } from './protocol.js?v=2.0.0';
 
-const main = document.querySelector('main');
-const labels = { dashboard: '训练总览', training: '追踪训练', history: '成绩记录', plan: '90 天计划', guide: '训练指南', result: '本次成绩' };
+const main = document.querySelector('#main-content');
+const labels = { home: '产品介绍', dashboard: '训练总览', training: '追踪训练', history: '成绩记录', plan: '90 天计划', guide: '训练指南', result: '本次成绩' };
 const playIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.5v13l10-6.5z"/></svg>';
 let data;
 let storageError = '';
@@ -53,7 +53,7 @@ function chart(sessions, id = '') {
   const width = 680, height = 150, pad = 24;
   const points = values.map((item,index) => [values.length === 1 ? width / 2 : pad + index * (width - pad*2) / (values.length - 1), height - item.score / high * (height-25)]);
   const line = points.map(point => point.join(',')).join(' ');
-  return `<svg class="chart-svg" viewBox="0 0 ${width} 178" role="img" aria-label="最近${values.length}次可比较成绩的速度趋势">${[30,70,110,150].map(y => `<line x1="12" y1="${y}" x2="668" y2="${y}" stroke="#ffffff0b"/>`).join('')}<defs><linearGradient id="area${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#b8a8ff" stop-opacity=".18"/><stop offset="1" stop-color="#b8a8ff" stop-opacity="0"/></linearGradient></defs><polygon points="${points[0][0]},155 ${line} ${points.at(-1)[0]},155" fill="url(#area${id})"/><polyline points="${line}" fill="none" stroke="#b8a8ff" stroke-width="2.5"/>${points.map(([x,y],index) => `<circle cx="${x}" cy="${y}" r="4" fill="#b8a8ff"/><text x="${x}" y="${y-11}" text-anchor="middle" fill="#c8c1e2" font-size="10">${fixed(values[index].score)}</text>`).join('')}</svg><div class="chart-labels"><span>${formatDate(values[0].finishedAt)}</span><span>相同协议、起始速度与显示条件</span><span>${formatDate(values.at(-1).finishedAt)}</span></div>`;
+  return `<svg class="chart-svg" viewBox="0 0 ${width} 178" role="img" aria-label="最近${values.length}次可比较成绩的速度趋势">${[30,70,110,150].map(y => `<line x1="12" y1="${y}" x2="668" y2="${y}" stroke="#1c314414"/>`).join('')}<defs><linearGradient id="area${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3d8ea4" stop-opacity=".22"/><stop offset="1" stop-color="#3d8ea4" stop-opacity="0"/></linearGradient></defs><polygon points="${points[0][0]},155 ${line} ${points.at(-1)[0]},155" fill="url(#area${id})"/><polyline points="${line}" fill="none" stroke="#2f7590" stroke-width="2.5"/>${points.map(([x,y],index) => `<circle cx="${x}" cy="${y}" r="4" fill="#2f7590"/><text x="${x}" y="${y-11}" text-anchor="middle" fill="#1c3144" font-size="10">${fixed(values[index].score)}</text>`).join('')}</svg><div class="chart-labels"><span>${formatDate(values[0].finishedAt)}</span><span>相同协议、起始速度与显示条件</span><span>${formatDate(values.at(-1).finishedAt)}</span></div>`;
 }
 function steps() {
   return `<div class="guide-strip"><div class="guide-step"><span class="step-num">1</span><div><strong>识别目标</strong><p>记住高亮的目标球。</p></div></div><div class="guide-step"><span class="step-num">2</span><div><strong>持续追踪</strong><p>颜色消失后，跟随目标移动。</p></div></div><div class="guide-step"><span class="step-num">3</span><div><strong>回忆并选择</strong><p>运动停止后，选出最初的目标。</p></div></div></div>`;
@@ -159,6 +159,20 @@ function renderPlan() {
 }
 function renderGuide() {
   main.innerHTML = heading('先了解规则，再开始练习。', '训练方式、显示校准、计分和方法来源。') + `<div class="guide-content">${steps()}
+    <section class="panel section-gap scoring-basis" id="scoring-basis"><h2>评分依据</h2>
+      <p>Focus Lab 的成绩是本应用在自有任务和相对速度尺度上估计的速度阈值，不是 NeuroTracker / NeuroTrackerX 官方分数，也不能与其成绩互换。受控测评的候选规则采用心理物理学中常见的「一对一对」（1-up/1-down）自适应阶梯思路（Levitt, 1971）：有效试次全部选对则升速，否则降速；在满足本协议的轮数、反转和边界规则后，取最后 6 次反转速度的几何平均值作为估计。任务结构（多目标追踪、先标记再运动、最后识别）参考已发表的三维多目标追踪速度阈值研究（如 Faubert, 2013；Plourde, Corbeil &amp; Faubert, 2017），但具体轮数、步长、起始速度、停止规则和估计公式由本产品独立规定，也尚未完成本产品的真人信度、效度与常模研究。该分数不是医学诊断。</p>
+      <h3>日常练习的速度指数</h3>
+      <p>日常练习的成绩不是上面的阈值估计，而是本应用的练习速度指数。有效轮全部选对则升速，否则降速，倍率按已经计入的有效轮变化：前 5 轮为 1.15，第 6–10 轮为 1.10，其后为 1.05，速度限制在 0.1–4.0。指数取这些有效轮后半段速度的几何平均。它不使用一对一对的反转记录，也不取最后 6 次反转速度的几何平均。</p>
+      <h3>受控测评的候选估计</h3>
+      <p>只有受控测评使用上面的一对一对阶梯，并在轮数、反转和边界规则都满足时，才把最后 6 次反转速度的几何平均值当作估计。条件不足时估计留空，不会改填练习速度指数。</p>
+      <h3>参考文献</h3>
+      <ol class="scoring-refs">
+        <li>Levitt, H. (1971). Transformed up-down methods in psychoacoustics. The Journal of the Acoustical Society of America, 49(2B), 467–477. <a href="https://doi.org/10.1121/1.1912375" target="_blank" rel="noreferrer">https://doi.org/10.1121/1.1912375</a></li>
+        <li>Faubert, J. (2013). Professional athletes have extraordinary skills for rapidly learning complex and neutral dynamic visual scenes. Scientific Reports, 3, 1154. <a href="https://doi.org/10.1038/srep01154" target="_blank" rel="noreferrer">https://doi.org/10.1038/srep01154</a></li>
+        <li>Plourde, M., Corbeil, M.-E., &amp; Faubert, J. (2017). Effect of age and stereopsis on a multiple-object tracking task. PLoS ONE, 12(12), e0188373. <a href="https://doi.org/10.1371/journal.pone.0188373" target="_blank" rel="noreferrer">https://doi.org/10.1371/journal.pone.0188373</a></li>
+      </ol>
+      <p>以上文献只说明阶梯思路和已发表的三维多目标追踪任务结构。它们不是本产品的用户结果，也不能把 Focus Lab 的速度换成那些研究或商业程序的分数。</p>
+    </section>
     <section class="panel section-gap"><h2>日常练习与受控测评</h2><p>日常练习提供 2–4 个目标、5／20 轮与可选运动时长。20 个有效轮的练习计入 90 天计划。受控测评固定 8 球、4 目标、2 秒识别、8 秒追踪和 0.8 起始速度，开始前完成显示校准并确认观看距离。</p><p>受控测评是待验证的实验协议：最少收集 30 个有效轮和 8 次方向反转，最多 60 个有效轮。取最后 6 次反转速度的几何平均。反转不足、有效轮不够或触边超过 3 次时，阈值留空。20 轮日常练习仍采用后半程有效轮的速度指数。</p></section>
     <section class="panel section-gap"><h2>暂停、中断与画面质量</h2><p>每轮由浏览器画面刷新驱动计时。手动暂停、切到后台、失去焦点或长帧，会将当前未答轮排除；继续时以相同速度重新随机，不更新阶梯。每次尝试和原因均保留。受控测评期间改变窗口、全屏或显示缩放后，应结束本次并重新开始。</p><p>本版的暂定质量规则是单帧间隔不超过 250 毫秒、追踪平均刷新不低于 24 帧／秒、阶段超时不超过 100 毫秒。这些是本产品的工程规则，支持设备与可靠性仍需验证。浏览器记录的是呈现时间估计，无法直接测出屏幕物理发光时刻。</p></section>
     <section class="panel section-gap"><h2>校准与成绩比较</h2><p>使用标准卡片短边或尺子估计像素与物理尺寸，并手动填写眼睛到屏幕的距离。保持坐姿、距离、屏幕与浏览器缩放一致。普通屏幕显示三维透视，不包含双目立体显示。</p><p>成绩曲线只连接模式、起始速度、协议、评分、运动模型、画面尺寸和校准配置相同的会话。旧记录保留原分数，单独比较。旧版没有记录的时序和轨迹不会补造。</p></section>
@@ -196,8 +210,16 @@ function downloadResearch(kind) {
     toast('分析文件已导出');
   } catch (error) { toast('导出失败。' + error.message); }
 }
+function setShell(showApp) {
+  document.body.classList.toggle('is-landing', !showApp);
+  const shell = document.querySelector('.app-shell');
+  const landing = document.querySelector('#landing');
+  if (shell) shell.hidden = !showApp;
+  if (landing) landing.hidden = showApp;
+}
 function navigate(next) {
-  if (!labels[next]) next = 'dashboard';
+  if (!next) next = 'home';
+  else if (!labels[next]) next = 'dashboard';
   if (trainingView?.active && next !== route) { history.replaceState(null, '', '#' + route); askLeave(next); return; }
   replay?.close(); replay = null;
   if (trainingView) { trainingView.destroy(); trainingView = null; }
@@ -208,11 +230,19 @@ function navigate(next) {
     link.classList.toggle('active', link.dataset.page === next);
     if (link.dataset.page === next) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
+  setShell(next !== 'home');
+  if (next === 'home') { window.scrollTo(0, 0); return; }
   try { if (!storageError) data = loadData(); } catch (error) { storageError = error.message; }
   ({ dashboard: renderDashboard, training: renderTraining, history: renderHistory, plan: renderPlan, guide: renderGuide, result: renderResult })[next]();
   window.scrollTo(0, 0);
 }
 document.addEventListener('click', event => {
+  const scroll = event.target.closest('[data-scroll]');
+  if (scroll) {
+    event.preventDefault();
+    document.getElementById(scroll.dataset.scroll)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   const nav = event.target.closest('[data-page]');
   if (nav) { event.preventDefault(); if (nav.dataset.page !== route) navigate(nav.dataset.page); return; }
   const action = event.target.closest('[data-action]');
@@ -241,8 +271,8 @@ document.querySelector('#cancel-leave').addEventListener('click', () => { docume
 document.querySelector('#confirm-leave').addEventListener('click', stopSessionAndLeave);
 document.querySelector('#confirm-dialog').addEventListener('cancel', () => { leavingFor = null; trainingView?.resume(); });
 window.addEventListener('beforeunload', event => { if (trainingView?.active || unsavedRecords.size) { event.preventDefault(); event.returnValue = ''; } });
-window.addEventListener('hashchange', () => { const next = location.hash.slice(1) || 'dashboard'; if (next !== route) navigate(next); });
+window.addEventListener('hashchange', () => { const next = location.hash.slice(1) || 'home'; if (next !== route) navigate(next); });
 window.addEventListener('storage', event => { if (event.key === 'focus-tracker.v1' && !trainingView?.active) { try { data = loadData(); navigate(route); } catch (error) { toast(error.message); } } });
 document.addEventListener('keydown', event => trainingView?.keydown(event));
 document.querySelector('#date-label').textContent = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
-navigate(location.hash.slice(1) || 'dashboard');
+navigate(location.hash.slice(1) || 'home');

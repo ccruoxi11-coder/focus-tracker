@@ -1,4 +1,4 @@
-# Focus Lab v2 验证记录
+ Focus Lab v2 验证记录
 
 本记录区分程序验证、浏览器验收和真人研究。纯函数测试和模拟观察者通过，只能支持对应的软件行为，不能证明本产品具有临床效果、综合认知效度或人群常模。
 
@@ -17,7 +17,7 @@
 
 ## 已通过的程序测试
 
-执行入口为 `node --test tests/*.test.mjs`。本版共有 53 项测试通过，覆盖下列回归范围。
+执行入口为 `node --test tests/*.test.mjs`。本次共有 57 项测试通过，包括原有 53 项程序回归与 4 项首页及评分文案检查，覆盖下列范围。
 
 | 测试文件 | 覆盖内容 |
 | --- | --- |
@@ -26,6 +26,8 @@
 | `protocol.test.mjs` | 固定候选参数、对数升降、反转缩步、边界、invalid 不推进、最少／最多停止、全对不能伪造稳定阈值、不同起始速度与随机模拟观察者、pending 与 invalid 分离、比较键、旧记录及导出文本处理 |
 | `model.test.mjs` | 坏存储与写入失败、幂等／检查点更新、无效与未答轮分离、assessment 的 null 不回退成练习指数、legacy 分数保留、协议／评分／起始速度分组、活动／未完成会话排除、计划只计完整标准练习 |
 | `session.test.mjs` | 30／60／120Hz 合成呈现帧下阶段与分数一致、长帧无效及新种子、识别／回忆中断、反馈不重复提交、低帧率、候选测评完成、条件变化／提前结束不生成阈值、检查点副本隔离 |
+| `landing.test.mjs` | 首页含产品说明、评分依据、进入训练的入口和首页路由约定 |
+| `scoring-basis.test.mjs` | 指南评分依据段落、练习与测评区分，以及 Levitt / Faubert / Plourde 文献与 DOI |
 
 这些测试中的“显示帧”是合成输入。它们不等于已经在所有真实浏览器、显卡、手机、显示器和输入设备上完成计时验证。
 
@@ -74,6 +76,22 @@
 | 存储拒绝／配额失败提示与未保存记录下载 | 通过模拟存储满，完整结果下载和全局 JSON 备份均保留全部 5 个有效轮，未假报本机保存成功 |
 
 可重复脚本为 `node scripts/browser-check.mjs` 与 `node scripts/browser-edge-check.mjs`。它们需要额外可用的 Playwright 和 Chrome，可用 `PLAYWRIGHT_MODULE` 与 `BROWSER_PATH` 指定本机位置；这些不是训练网页的运行依赖。关键证据另包括 `test-results/v2-assessment-result.png`、`edge-assessment-resize.png`、`edge-interruption.png`、`edge-webgl-loss.png`、`edge-quota-recovery.png`。发布前还检查了带版本号的模块加载、模式轮数显示、当前导航、手机校准尺寸以及数字键加 Enter 提交。
+
+
+## 评分依据说明与新增文本测试
+
+产品首页 `#scoring` 与指南 `#scoring-basis` 现说明：成绩是本应用在自有任务和相对速度尺度上的估计，不是 NeuroTracker / NeuroTrackerX 官方分数，也不能与其成绩互换；受控测评采用 1-up/1-down 阶梯思路（Levitt, 1971），在规则满足时取最后 6 次反转速度的几何平均；任务结构参考 Faubert (2013) 与 Plourde, Corbeil & Faubert (2017)，但具体规则由本产品独立规定，且尚未完成本产品的真人信度、效度与常模研究。该分数不是医学诊断。
+
+参考文献 DOI：https://doi.org/10.1121/1.1912375 、https://doi.org/10.1038/srep01154 、https://doi.org/10.1371/journal.pone.0188373。
+
+新增 `tests/landing.test.mjs` 与 `tests/scoring-basis.test.mjs`，检查首页入口、路由约定、评分说明和参考文献。它们不验证 CSS 外观或真实导航；这些由独立浏览器检查补充。这不改变既有程序测试对算法行为的覆盖，也不能代替真人信效度研究。
+## 2026-11-30 首页与主题同步验收
+
+保留 Grokbot 的新首页、浅色主题与评分说明，修正浅色主题中评分正文的对比度，并更新回放资源版本。训练算法、存储键与已有记录格式未改动。
+
+57 项程序检查通过。Chrome 158.0.8127.38 中重新完成首页导航、三个训练入口、六个手机页面布局、5 个有效轮练习、30 个有效轮测评、旧记录与备注保留、回放及全部导出；校准与窗口变化、中断与反馈暂停、真实 WebGL 上下文丢失、存储配额失败四项故障检查通过。未发现页面脚本错误或资源缺失。
+
+首页补充检查脚本为 `node scripts/browser-landing-check.mjs`，支持与原浏览器脚本相同的 `FOCUS_LAB_URL`、`PLAYWRIGHT_MODULE` 和 `BROWSER_PATH`。证据保存在本机忽略目录 `test-results/grok-sync/`；验证采用隔离浏览器和自动化时间控制，不代表真人效果或物理显示计时验证。
 
 ## 尚未完成的产品研究
 
