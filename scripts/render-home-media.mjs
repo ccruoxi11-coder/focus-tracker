@@ -33,7 +33,7 @@ try {
       await Promise.all([0, 1, 2].map(index => window.mediaScene.prepare(index)));
       window.mediaCapture = document.querySelector('#capture');
       window.mediaContext = window.mediaCapture.getContext('2d', { alpha: false });
-      window.drawMedia = (progress, width, height) => {
+      window.drawMedia = (progress, width, height, film = false) => {
         const source = document.querySelector('#scene');
         if (window.mediaCapture.width !== width || window.mediaCapture.height !== height) {
           window.mediaCapture.width = width;
@@ -42,6 +42,15 @@ try {
         }
         window.mediaScene.render(progress);
         window.mediaContext.drawImage(source, 0, 0, width, height);
+        if (film) {
+          // The cards provide their silver backing in CSS. Composite it into
+          // the standalone film as well, so playback opens on the same field.
+          window.mediaContext.save();
+          window.mediaContext.globalCompositeOperation = 'multiply';
+          window.mediaContext.fillStyle = '#edf0f2';
+          window.mediaContext.fillRect(0, 0, width, height);
+          window.mediaContext.restore();
+        }
       };
     });
     const stills = [
@@ -64,7 +73,7 @@ try {
     if (!mime) throw new Error('This browser has no supported video recorder codec.');
     const video = await page.evaluate(async mime => {
       const width = 960, height = 720, duration = 12000;
-      window.drawMedia(0, width, height);
+      window.drawMedia(0, width, height, true);
       const stream = window.mediaCapture.captureStream(30);
       const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2000000 });
       const chunks = [];
@@ -87,7 +96,7 @@ try {
           const progress = elapsed < 3300 ? elapsed / 3300 / 3
             : elapsed < 6800 ? (1 + (elapsed - 3300) / 3500) / 3
             : (2 + (elapsed - 6800) / 5200) / 3;
-          window.drawMedia(progress, width, height);
+          window.drawMedia(progress, width, height, true);
           if (elapsed < duration) requestAnimationFrame(frame);
           else { recorder.stop(); resolve(); }
         };

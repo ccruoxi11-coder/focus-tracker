@@ -277,6 +277,8 @@ try {
     await progress(page, value);
     assert.equal(await page.locator('#focus-film').getAttribute('data-chapter'), chapter);
     await reachable(page, '#focus-film [data-action="train"]');
+    // The canvas blends with the backdrop, so compare the two frames after its color settles.
+    await page.locator('.film-pin').evaluate(pin => Promise.all(pin.getAnimations().map(animation => animation.finished)));
     const canvas = await page.locator('#film-canvas').screenshot();
     const hash = createHash('sha256').update(canvas).digest('hex');
     frames.push({ value, chapter, hash });

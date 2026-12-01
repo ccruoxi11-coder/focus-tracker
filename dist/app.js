@@ -1,11 +1,11 @@
 import { loadData, saveData, defaultData, getPlan, getStats, dateKey, sessionSummary } from './model.js?v=10';
 import { REASONS } from './session.js?v=10';
 import { TrainingView } from './training-ui.js?v=10';
-import { openReplay } from './replay.js?v=10';
+import { openReplay } from './replay.js?v=11';
 import { exportTrialTSV, exportEventTSV, exportDataDictionary } from './protocol.js?v=10';
 import { t, applyStatic } from './i18n.js?v=10';
 import { destroyTour } from './tour.js?v=10';
-import { createHomeFilm } from './home-film.js?v=10';
+import { createHomeFilm } from './home-film.js?v=11';
 
 const main = document.querySelector('#main-content');
 const homeFilm = createHomeFilm(document.querySelector('#focus-film'), { loadMotion });

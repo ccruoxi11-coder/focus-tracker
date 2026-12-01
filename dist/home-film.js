@@ -4,7 +4,7 @@ const stops = [.06, .55, .774];
 const enter = (p, boundary) => clamp((p - boundary + .095) / .19);
 const copy = [
   ['From structure\nto focus.', 'Remember the targets, follow them, then find them when they stop.', 'Neural fibers · path study', 'Focus Lab · original artwork'],
-  ['Trace a single\nneuron.', 'Follow the cyan dendrites and the partially traced axon in amber.', 'Rat hippocampus · CA1 pyramidal cell', 'NeuroMorpho.Org · NMO_00227'],
+  ['Trace a single\nneuron.', 'Follow the steel-blue dendrites and the partially traced axon in amber.', 'Rat hippocampus · CA1 pyramidal cell', 'NeuroMorpho.Org · NMO_00227'],
   ['Follow them.\nFind them again.', 'Remember the three highlighted spheres. Follow them when all eight look alike.', 'Eight spheres · three targets', 'Focus Lab · task preview']
 ];
 
@@ -164,7 +164,7 @@ export function createHomeFilm(root, { loadMotion }) {
         headerObserver.observe(bar);
       }).catch(() => { if (generation === token) root.classList.add('film-static'); });
       try {
-        const module = await import('./film-scene.js?v=10');
+        const module = await import('./film-scene.js?v=11');
         if (!active || generation !== token) return;
         scene = module.createFilmScene(canvas);
         resize();

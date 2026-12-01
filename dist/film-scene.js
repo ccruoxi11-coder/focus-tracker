@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
-import { fibers, neuron } from './anatomy-scene.js?v=10';
-import { createTrackingScene } from './tracking-scene.js?v=10';
+import { fibers, neuron } from './anatomy-scene.js?v=11';
+import { createTrackingScene } from './tracking-scene.js?v=11';
 
 export function createFilmScene(canvas, { capture = false } = {}) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power', preserveDrawingBuffer: capture });
