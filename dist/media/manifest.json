@@ -1,30 +1,43 @@
 {
-  "source": "Original Focus Lab Three.js presentation scene. Not a real training session or a user result.",
+  "source": "FocusLab exhibition based on credited reconstructions. Dots, wireframe, instrument lighting and the eight-sphere task are presentational.",
   "scene": "../film-scene.js",
-  "license": "Project-authored presentation assets; Three.js MIT attribution remains in dist/vendor/THREE-LICENSE.txt.",
+  "attribution": "See SOURCES.md and the material credits linked from the homepage for anatomy source identifiers, authors, modifications and licenses.",
   "video": {
-    "duration": 12.001567,
+    "duration": 12.001867,
     "width": 960,
     "height": 720,
     "mime": "video/mp4",
-    "played": true
+    "played": true,
+    "codec": "H.264/AVC",
+    "captions": [
+      "zh",
+      "en"
+    ]
   },
   "files": [
     {
-      "file": "focus-identify.webp",
-      "bytes": 25450
+      "file": "focus-cortex.webp",
+      "bytes": 42922
     },
     {
-      "file": "focus-track.webp",
-      "bytes": 18270
+      "file": "focus-neuron.webp",
+      "bytes": 61866
     },
     {
-      "file": "focus-recall.webp",
-      "bytes": 28316
+      "file": "focus-tracking.webp",
+      "bytes": 26750
     },
     {
       "file": "focus-demo.mp4",
-      "bytes": 2258542
+      "bytes": 2160756
+    },
+    {
+      "file": "focus-demo.zh.vtt",
+      "bytes": 371
+    },
+    {
+      "file": "focus-demo.en.vtt",
+      "bytes": 371
     }
   ]
 }

@@ -23,11 +23,13 @@ node scripts/serve.mjs
 
 ## 首页滚动演示与媒体
 
-手机首页用原生纵向滚动推进吸顶分镜：目标高亮、同色运动、停下编号与揭晓。章节按钮可以跳转或回看，中英切换保持当前阶段。演示独立于训练引擎，不写训练记录；离开首页或切到后台会停止滚动订阅、释放场景资源并暂停视频。
+手机首页以「从神经结构，到视觉专注」串起三个主题。默认展示 HuBMAP 的成人女性脑模型，轻微转动时显露脑沟、表面线框与采样点。第二幕沿雌性大鼠海马 CA1 锥体神经元的真实重建逐段展示分支。最后，粒子汇成八个球，演示识别、追踪与回忆。用户可以上下滚动或点选主题。中英切换沿用当前分镜。
 
-`dist/film-scene.js` 为原创 Three.js 场景，`dist/home-film.js` 管理首页生命周期，`dist/film.css` 管理分镜布局。减少动态效果时改为静态海报和章节切换；无法启动 WebGL 时保留海报、阶段说明与视频。
+`dist/home-film.js` 将原生页面滚动和主题按钮联动。`dist/film-scene.js` 调度 Three.js 展示场景。优先呈现对应海报，模型就绪后切换至三维画面。减少动态效果、节省数据或 WebGL 不可用时，访客仍可阅读说明并切换海报。离开首页或切到后台会暂停影片并释放展示场景。浏览展示不会写入训练记录。
 
-`dist/media/` 包含三张原创 WebP、约 2.26 MB 的十二秒 H.264 MP4，以及中英文字幕。该影片演示操作流程，其时长、镜头和运动不是实际受控测评刺激。点击后才加载视频；本机服务器支持视频 MIME 和 Range 请求。
+`dist/media/` 包含三个主题的 WebP、约十二秒的 H.264 影片与中英文字幕。按下播放后才加载影片，本机服务器支持视频 MIME 和 Range 请求。解剖资料和展示加工分别列于[展品署名页](dist/sources.html)、[脑模型来源](dist/media/cortex-source.json)与[神经元来源](dist/media/neuron-source.json)。线框、光点、分支揭示和粒子聚合是展陈效果。
+
+离线准备脑模型使用 `scripts/prepare-cortex.py`、NumPy 和 fast-simplification。神经元重建使用 `scripts/prepare-neuron.py` 核对 NeuroMorpho.Org 的元数据与 SWC 文件指纹，并转换全部采样点。加上 `--reference` 可用 morphapi 0.3.4 与 brainrender 2.2.4 重建署名页上的静态正视对照图。浏览器只读取处理后的轻量文件。
 
 如需重建媒体，在本机服务器运行时执行 `node scripts/render-home-media.mjs`，用 `FOCUS_LAB_URL` 指定地址；该脚本需要额外的 Playwright 与 Chrome，网页运行本身不需要它们。浏览器检查入口为 `node scripts/browser-home-film-check.mjs`。
 

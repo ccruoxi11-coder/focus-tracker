@@ -3,7 +3,6 @@ const listeners = new Set();
 
 const zh = {
   langButton: 'EN',
-  heroTitle: '把该看住的，看住。',
   startPractice: '开始练习',
   quick: '5 轮快速体验',
   assess: '受控测评',
@@ -59,7 +58,6 @@ const zh = {
 
 const en = {
   langButton: '中文',
-  heroTitle: 'Keep the targets in sight.',
   startPractice: 'Start practice',
   quick: '5-round trial',
   assess: 'Controlled session',

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f3f6f6">
+  <title>展品来源与署名 · Focus Lab</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <style>
+    * { box-sizing: border-box; }
+    html { color-scheme: light; background: #f3f6f6; }
+    body { margin: 0; color: #172e36; font: 1rem/1.7 system-ui, "Microsoft YaHei", sans-serif; }
+    body > header, main { width: min(100% - 40px, 48rem); margin: auto; }
+    header { padding: 20px 0; border-bottom: 1px solid #c5d4d6; }
+    main { padding: clamp(24px, 5vw, 56px) 0 64px; }
+    h1, h2 { line-height: 1.25; text-wrap: balance; }
+    h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.25rem); letter-spacing: -.035em; }
+    h2 { margin: 0 0 12px; font-size: 1.4rem; }
+    section { margin-top: 24px; padding: 24px clamp(16px, 4vw, 32px); background: #fff; border: 1px solid #d3dfe0; border-radius: 12px; }
+    p { margin: 10px 0 0; }
+    .detail { color: #475e65; }
+    ul { display: flex; flex-wrap: wrap; column-gap: 20px; list-style: none; margin: 12px 0 0; padding: 0; }
+    a { color: #155b71; text-underline-offset: 3px; overflow-wrap: anywhere; }
+    li a { display: inline-block; padding: 7px 0; }
+    a:focus-visible { outline: 2px solid #155b71; outline-offset: 3px; }
+    [lang="zh-CN"] .en, html[lang="en"] .zh { display: none; }
+  </style>
+  <script type="module">
+    import { getLocale } from './i18n.js';
+    if (getLocale() === 'en') {
+      document.documentElement.lang = 'en';
+      document.title = 'Exhibit credits · Focus Lab';
+    }
+  </script>
+</head>
+<body>
+  <header><a href="./#home"><span aria-hidden="true">← </span><span class="zh">返回 Focus Lab 首页</span><span class="en">Back to Focus Lab</span></a></header>
+  <main>
+    <h1><span class="zh">展品来源与署名</span><span class="en">Exhibit credits</span></h1>
+    <p class="zh detail">前两件展品取材于公开的解剖重建。最后的八球演示呈现练习中要完成的任务。</p>
+    <p class="en detail">The first two exhibits use published anatomical reconstructions. The eight-sphere sequence introduces the task you can practise.</p>
+    <section id="cortex">
+      <h2><span class="zh">成人脑皮层</span><span class="en">Adult cerebral cortex</span></h2>
+      <p class="zh">Kristen Browne、Heidi Schlehlein，HuBMAP / Human Reference Atlas，2023。女性脑参考模型 v1.3 基于 Allen 成人脑图谱。作者将半脑结构镜像，再按 Visible Human 参考体调整大小。</p>
+      <p class="en">Kristen Browne and Heidi Schlehlein, HuBMAP / Human Reference Atlas, 2023. The female brain reference organ v1.3 is based on the Allen adult human brain atlas. Its authors mirrored the hemispheric structures and fitted the organ to the Visible Human reference body.</p>
+      <p class="zh detail">Focus Lab 选取双侧皮层及小脑、脑干标志，减少三角面、统一缩放并重做表面明暗。线框与采样点用于说明表面几何。Allen 3D 图谱 2020 年版 v1.0.0 仅作分区参考，单独授权的 MRI 底图未纳入展品。</p>
+      <p class="en detail">Focus Lab selected bilateral cortical regions with cerebellar and brainstem landmarks, reduced the triangle count, applied uniform scaling and shaded the folds. The wireframe and points illustrate surface geometry. The 2020 Allen 3D atlas v1.0.0 is a regional reference. Its separately licensed MRI volume is omitted.</p>
+      <ul>
+        <li><a href="https://doi.org/10.48539/HBM425.NDKM.969"><span class="zh">HuBMAP 模型</span><span class="en">HuBMAP model</span></a></li>
+        <li><a href="https://3d.nih.gov/entries/20959?version=1.01">NIH 3D</a></li>
+        <li><a href="https://doi.org/10.1002/cne.24080">Ding et al., 2016</a></li>
+        <li><a href="https://download.alleninstitute.org/informatics-archive/allen_human_reference_atlas_3d_2020/version_1/README.pdf"><span class="zh">Allen 图谱说明</span><span class="en">Allen atlas notes</span></a></li>
+        <li><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+        <li><a href="./media/cortex-source.json"><span class="zh">脑模型署名 JSON</span><span class="en">Brain model credits (JSON)</span></a></li>
+      </ul>
+    </section>
+    <section id="neuron">
+      <h2><span class="zh">海马 CA1 锥体神经元</span><span class="en">Hippocampal CA1 pyramidal neuron</span></h2>
+      <p class="zh">Amaral 馆藏，雌性 Sprague-Dawley 大鼠（<i>Rattus norvegicus</i>）。细胞 c91662 的 NeuroMorpho.Org 编号为 NMO_00227。原始研究由 Ishizuka、Cowan 与 Amaral 于 1995 年发表。</p>
+      <p class="en">Amaral archive, female Sprague-Dawley rat (<i>Rattus norvegicus</i>). Cell c91662 is catalogued as NeuroMorpho.Org NMO_00227, from the 1995 study by Ishizuka, Cowan and Amaral.</p>
+      <p class="zh detail">展品保留标准化 SWC 的 1,510 个采样点与连接关系，包含胞体、基底与顶端树突及部分轴突。该重建在平台 6.1 版修订。Focus Lab 转换了文件格式，调整显示线宽。分支渐显用于说明重建形态。</p>
+      <p class="en detail">The standardized SWC preserves 1,510 samples and their connections across the soma, basal and apical dendrites, and a partial axon. This reconstruction was corrected in platform release 6.1. Focus Lab repackaged the coordinates and adjusted display thickness. The progressive reveal illustrates the traced shape.</p>
+      <ul>
+        <li><a href="https://neuromorpho.org/neuron_info.jsp?neuron_name=c91662">NeuroMorpho.Org · NMO_00227</a></li>
+        <li><a href="https://doi.org/10.1002/cne.903620103">Ishizuka et al., 1995</a></li>
+        <li><a href="https://doi.org/10.1096/fba.2024-00048">Tecuatl et al., 2024 · RRID:SCR_002145</a></li>
+        <li><a href="https://neuromorpho.org/useterm.jsp"><span class="zh">平台使用条款</span><span class="en">Archive terms</span></a></li>
+        <li><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+        <li><a href="./media/neuron-source.json"><span class="zh">神经元署名 JSON</span><span class="en">Neuron credits (JSON)</span></a></li>
+        <li><a href="./media/neuron-reference.webp"><span class="zh">查看单细胞正视对照图</span><span class="en">View the frontal reconstruction</span></a></li>
+      </ul>
+    </section>
+    <section id="tracking">
+      <h2><span class="zh">视觉追踪</span><span class="en">Visual tracking</span></h2>
+      <p class="zh">Focus Lab 原创演示。粒子聚成八个球后，目标高亮、移动，最后停下供回看。三个主题的海报和影片均取自这些展陈场景。浏览展品与播放影片不会产生训练记录或疗效评估。</p>
+      <p class="en">An original Focus Lab demonstration. Particles gather into eight spheres, targets are highlighted, the spheres move, and then they stop for recall. The posters and film use these same exhibit scenes. Viewing them creates no practice record or assessment of treatment effects.</p>
+    </section>
+  </main>
+</body>
+</html>

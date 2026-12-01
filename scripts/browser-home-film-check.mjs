@@ -6,15 +6,20 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const base = process.env.FOCUS_LAB_URL || 'http://127.0.0.1:4173';
 const output = new URL('../test-results/home-film/', import.meta.url);
+const delivery = process.argv.includes('--export-screenshots') ? new URL('../docs/screenshots/', import.meta.url) : null;
 await mkdir(output, { recursive: true });
+if (delivery) await mkdir(delivery, { recursive: true });
 const browser = await chromium.launch({ ...(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : {}), headless: true, args: ['--enable-unsafe-swiftshader'] });
 const errors = [], missing = [], layouts = [], frames = [];
 const contexts = [];
 
-async function create(locale = 'zh', options = {}, noWebGL = false) {
+async function create(locale = 'zh', options = {}, noWebGL = false, saveData = false) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...options });
   contexts.push(context);
-  await context.addInitScript(({ locale, noWebGL }) => {
+  await context.addInitScript(({ locale, noWebGL, saveData }) => {
+    // Chrome may reclassify localhost during a software-rendered test run.
+    Object.defineProperty(navigator, 'connection', { configurable: true,
+      value: Object.assign(new EventTarget(), { saveData, effectiveType: saveData ? '2g' : '4g' }) });
     localStorage.setItem('focus-lab.tour', 'seen');
     localStorage.setItem('focus-lab.locale', locale);
     window.__recordWrites = 0;
@@ -35,7 +40,7 @@ async function create(locale = 'zh', options = {}, noWebGL = false) {
       const getContext = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (type, ...args) { return /^webgl/.test(type) ? null : getContext.call(this, type, ...args); };
     }
-  }, { locale, noWebGL });
+  }, { locale, noWebGL, saveData });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   page.on('pageerror', error => errors.push(error.message));
@@ -74,6 +79,28 @@ async function noRecords(page) {
 }
 
 try {
+  for (const locale of ['zh', 'en']) {
+    const { context, page } = await create(locale, { isMobile: true, hasTouch: true });
+    for (const [width, height] of [[667, 375], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      for (const [value, chapter] of [[0,0], [.55,1], [.77,2], [0,0]]) {
+        await progress(page, value);
+        assert.equal(await page.locator('#focus-film').getAttribute('data-chapter'), String(chapter));
+        await page.waitForFunction(() => document.querySelector('#focus-film').dataset.scene === 'ready');
+        await reachable(page, '#focus-film [data-action="train"]');
+        await reachable(page, '#focus-film [data-story-watch]');
+        await reachable(page, '[data-story-step="' + chapter + '"]');
+        const visual = await box(page, '.film-visual');
+        assert.ok(visual.width >= 180 && visual.height >= 130 && visual.bottom <= height, 'landscape specimen must fit on the screen');
+        await shot(page, `landscape-${locale}-${width}-${chapter}`);
+      }
+      await noRecords(page);
+      layouts.push({ locale, width, height, orientation: 'landscape', passed: true });
+    }
+    await context.close();
+  }
+  console.log('four touch landscape layouts passed');
   for (const locale of ['zh', 'en']) {
     const { context, page } = await create(locale);
     for (const width of [320, 390, 768, 1440]) {
@@ -114,6 +141,13 @@ try {
     await touch.page.waitForFunction(() => document.querySelector('#focus-film').dataset.chapter === '2');
     await noRecords(touch.page);
     layouts.push({ locale: 'zh', width, height, touch: true, passed: true });
+    if (width === 390 && height === 844 && delivery) {
+      for (const [value, name] of [[.08, 'cortex'], [.63, 'neuron'], [.77, 'tracking']]) {
+        await progress(touch.page, value);
+        await touch.page.waitForFunction(() => document.querySelector('#focus-film').dataset.scene === 'ready');
+        await touch.page.screenshot({ path: fileURLToPath(new URL('home-' + name + '-mobile.png', delivery)), animations: 'disabled' });
+      }
+    }
     if (height === 568) await shot(touch.page, 'small-phone-touch');
     if (height <= 667) for (const [value, chapter] of [[.1, 0], [.5, 1], [.9, 2]]) {
       await progress(touch.page, value);
@@ -124,6 +158,8 @@ try {
   await touch.context.close();
 
   const { context, page } = await create();
+  const videoRequests = [];
+  page.on('request', request => { if (request.url().includes('/media/focus-demo.mp4')) videoRequests.push(request.url()); });
   await open(page);
   for (const [value, chapter] of [[.1, '0'], [.5, '1'], [.9, '2'], [.1, '0']]) {
     await progress(page, value);
@@ -135,11 +171,24 @@ try {
     await shot(page, `mobile-chapter-${chapter}${frames.length === 4 ? '-reverse' : ''}`);
   }
   assert.notEqual(frames[0].hash, frames[1].hash, 'the rendered scene must change on scroll');
-  assert.notEqual(frames[1].hash, frames[2].hash, 'recall must render a distinct scene');
+  assert.notEqual(frames[1].hash, frames[2].hash, 'visual tracking must render a distinct scene');
+  assert.equal(frames[0].hash, frames[3].hash, 'reversing the scroll must restore the same frame');
+  const heightBeforeEstimate = (await box(page, '#focus-film')).height;
+  await page.evaluate(() => {
+    navigator.connection.effectiveType = '3g';
+    navigator.connection.dispatchEvent(new Event('change'));
+  });
+  assert.equal((await box(page, '#focus-film')).height, heightBeforeEstimate, 'a changing speed estimate must not collapse the active story');
+  await page.evaluate(() => { navigator.connection.effectiveType = '4g'; });
+  assert.equal(videoRequests.length, 0, 'the video may only be fetched after pressing play');
   await page.locator('[data-story-step="2"]').click();
   await page.waitForFunction(() => document.querySelector('#focus-film').dataset.chapter === '2');
   await page.locator('[data-story-step="0"]').click();
   await page.waitForFunction(() => document.querySelector('#focus-film').dataset.chapter === '0');
+  const chineseTitle = await page.locator('#film-title').innerText();
+  await page.locator('#landing .lang-toggle').click();
+  await page.waitForFunction(() => document.documentElement.lang === 'en');
+  assert.notEqual(await page.locator('#film-title').innerText(), chineseTitle);
 
   const watch = page.locator('#focus-film [data-story-watch]');
   await watch.click();
@@ -148,6 +197,7 @@ try {
   const metadata = await page.locator('#focus-demo-video').evaluate(video => ({ duration: video.duration, width: video.videoWidth, height: video.videoHeight, type: video.currentSrc }));
   assert.ok(metadata.duration >= 11.5 && metadata.duration < 13);
   assert.equal(metadata.width, 960);
+  assert.equal(await page.locator('#focus-demo-video').evaluate(video => [...video.textTracks].find(track => track.mode === 'showing')?.language), 'en');
   await page.locator('#focus-demo-video').evaluate(video => { video.currentTime = 6; });
   await page.waitForFunction(() => document.querySelector('#focus-demo-video').currentTime >= 6);
   await shot(page, 'mobile-video-playing');
@@ -207,7 +257,7 @@ try {
   assert.equal(await reduced.page.locator('.film-pin').evaluate(element => getComputedStyle(element).position), 'relative');
   await reduced.page.locator('[data-story-step="2"]').click();
   assert.equal(await reduced.page.locator('#focus-film').getAttribute('data-chapter'), '2');
-  assert.match(await reduced.page.locator('.film-poster').getAttribute('src'), /recall/);
+  assert.match(await reduced.page.locator('.film-poster').getAttribute('src'), /focus-tracking\.webp/);
   await shot(reduced.page, 'reduced-motion');
   await noRecords(reduced.page);
   await reduced.context.close();
@@ -217,7 +267,7 @@ try {
   assert.equal(await fallback.page.locator('#focus-film').getAttribute('data-scene'), 'fallback');
   await fallback.page.locator('[data-story-step="2"]').click();
   await fallback.page.waitForFunction(() => document.querySelector('#focus-film').dataset.chapter === '2');
-  assert.match(await fallback.page.locator('.film-poster').getAttribute('src'), /recall/);
+  assert.match(await fallback.page.locator('.film-poster').getAttribute('src'), /focus-tracking\.webp/);
   await shot(fallback.page, 'webgl-fallback');
   await fallback.page.locator('#focus-film [data-story-watch]').click();
   await fallback.page.waitForFunction(() => document.querySelector('#focus-demo-video').currentTime > .3);
@@ -225,9 +275,47 @@ try {
   await noRecords(fallback.page);
   await fallback.context.close();
 
+  const slow = await create('zh', {}, false, true);
+  const expensive = [];
+  slow.page.on('request', request => {
+    if (/film-scene\.js|\.glb(?:\?|$)|focus-demo\.mp4/.test(request.url())) expensive.push(request.url());
+  });
+  await open(slow.page);
+  for (const [index, name] of ['cortex', 'neuron', 'tracking'].entries()) {
+    await slow.page.locator('[data-story-step="' + index + '"]').click();
+    await slow.page.waitForFunction(index => document.querySelector('#focus-film').dataset.chapter === String(index), index);
+    const poster = slow.page.locator('.film-poster');
+    assert.ok((await poster.getAttribute('src')).includes('focus-' + name + '.webp'));
+    assert.ok(await poster.evaluate(async image => { await image.decode(); return image.naturalWidth > 0; }));
+  }
+  assert.deepEqual(expensive, [], 'data saver mode must not request a model, video or WebGL scene');
+  await noRecords(slow.page);
+  await slow.context.close();
+
+  const pending = await create();
+  let releaseModel;
+  const hold = new Promise(resolve => { releaseModel = resolve; });
+  const requested = pending.page.waitForRequest('**/media/cortex.glb*');
+  await pending.page.route('**/media/cortex.glb*', async route => {
+    await hold;
+    await route.continue();
+  });
+  await pending.page.goto(base + '/#home', { waitUntil: 'domcontentloaded' });
+  await requested;
+  const cover = pending.page.locator('.film-poster');
+  await cover.evaluate(image => image.decode());
+  assert.equal(await cover.isVisible(), true);
+  assert.equal(await cover.evaluate(image => getComputedStyle(image).opacity), '1');
+  const beforeLoad = await box(pending.page, '.film-visual');
+  releaseModel();
+  await pending.page.waitForFunction(() => document.querySelector('#focus-film').dataset.scene === 'ready');
+  assert.deepEqual(await box(pending.page, '.film-visual'), beforeLoad, 'first paint and model must occupy the same space');
+  await noRecords(pending.page);
+  await pending.context.close();
+
   assert.deepEqual(errors, []);
   assert.deepEqual(missing, []);
-  const result = { passed: true, chrome: browser.version(), layouts, frames, video: metadata, tests: 'eight bilingual responsive layouts and three touch-phone layouts; reversible scroll/chapter navigation; distinct rendered frames; decoded/seekable film and focus restoration; HTTP range; visibility and route cleanup; reduced-motion and no-WebGL fallbacks; no presentation records; scored-round smoke test' };
+  const result = { passed: true, chrome: browser.version(), layouts, frames, video: metadata, tests: 'eight bilingual responsive layouts, three portrait touch phones and four bilingual landscape phone configurations; reversible scroll and manual theme selection; language switch; click-only decoded film with captions and seeking; HTTP range; visibility and route cleanup; reduced motion, data saver and no-WebGL fallbacks; poster visible before model without layout shift; no presentation records; scored-round smoke test' };
   await writeFile(new URL('report.json', output), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
 } catch (error) {

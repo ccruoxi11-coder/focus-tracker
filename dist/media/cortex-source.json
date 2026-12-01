@@ -1,0 +1,39 @@
+{
+  "asset": "cortex.glb",
+  "title": "3D Reference Organ for Brain, Female",
+  "version": "v1.3",
+  "creators": ["Kristen Browne", "Heidi Schlehlein"],
+  "publisher": "HuBMAP / Human Reference Atlas",
+  "published": "2023-12-15",
+  "reviewer": "Song-Lin Ding",
+  "citation": "Browne K, Schlehlein H (2023). 3D Reference Organ for Brain, Female, v1.3. HuBMAP. DOI 10.48539/HBM425.NDKM.969.",
+  "doi": "https://doi.org/10.48539/HBM425.NDKM.969",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "entry": "https://3d.nih.gov/entries/20959?version=1.01",
+  "nihModelLabel": "hra-reference-organ-brain-female-v1.3.glb",
+  "versionedRelease": "https://purl.humanatlas.io/ref-organ/brain-female/v1.3",
+  "metadata": "https://cdn.humanatlas.io/digital-objects/ref-organ/brain-female/v1.3/metadata.json",
+  "download": "https://cdn.humanatlas.io/digital-objects/ref-organ/brain-female/v1.3/assets/3d-vh-f-allen-brain.glb",
+  "sourceSha256": "c5711a1a8bc62ca930b8bcf076def15315c11f5ad9bc7901e51f698406d38dbc",
+  "anatomicalReference": {
+    "citation": "Ding S-L et al. (2016). Comprehensive cellular-resolution atlas of the adult human brain. Journal of Comparative Neurology, 524, 3127–3481.",
+    "doi": "https://doi.org/10.1002/cne.24080",
+    "atlas": "Allen Human Reference Atlas – 3D, 2020, v1.0.0",
+    "readme": "https://download.alleninstitute.org/informatics-archive/allen_human_reference_atlas_3d_2020/version_1/README.pdf",
+    "referenceScope": "The HRA authors mirrored anatomical structures from the Allen atlas and resized the organ for the Visible Human body. The original MRI reference volume is separately licensed and is not distributed or loaded here."
+  },
+  "adaptation": {
+    "by": "FocusLab",
+    "description": "Selected bilateral cortical regions with cerebellar and brainstem landmarks from the pinned HRA organ model. Applied region-wise quadric decimation, merged geometry, centered and uniformly scaled it. Recomputed normals and baked grayscale geometric occlusion for the folds. Replaced original anatomical region colors with an exhibit material.",
+    "presentation": "Camera motion, accent colors, wireframes and sampling points are designed visual overlays. They do not represent a person's electrical activity or a training outcome.",
+    "preparationScript": "scripts/prepare-cortex.py",
+    "offlineTools": ["NumPy", "fast-simplification 0.2.0"],
+    "meshCount": 1,
+    "triangles": 36812,
+    "vertices": 18629,
+    "textures": 0,
+    "byteLength": 743668,
+    "sha256": "ee61b95bd85591927c706dc308c7d7dd84fdeb4a675ccced82d0b479e9b56fce"
+  }
+}
