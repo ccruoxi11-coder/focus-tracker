@@ -7,12 +7,12 @@ const enter = (p, boundary) => clamp((p - boundary + .095) / .19);
 const copy = {
   zh: [
     ['从看见结构，\n到练习专注。', '记住目标，跟随移动，停下后再找回来。', '神经纤维 · 走向示意', 'FocusLab · 原创视觉'],
-    ['沿着分支，\n看一个神经元。', '蓝色为树突，赭色为部分重建的轴突。滑动可逐段查看。', '大鼠海马 CA1 · 锥体细胞', 'NeuroMorpho.Org · NMO_00227'],
+    ['沿着分支，\n看一个神经元。', '绿色为树突，琥珀色为部分重建的轴突。滑动可逐段查看。', '大鼠海马 CA1 · 锥体细胞', 'NeuroMorpho.Org · NMO_00227'],
     ['跟住它们，\n再找回来。', '记住八个球中亮起的三个。颜色褪去后，继续跟随它们。', '八球 · 三个目标', 'FocusLab · 任务演示']
   ],
   en: [
     ['From structure\nto focus.', 'Remember the targets, follow them, then find them when they stop.', 'Neural fibers · path study', 'FocusLab · original artwork'],
-    ['Trace a single\nneuron.', 'Dendrites appear in blue and the partially traced axon in ochre. Scroll to explore.', 'Rat hippocampus · CA1 pyramidal cell', 'NeuroMorpho.Org · NMO_00227'],
+    ['Trace a single\nneuron.', 'Dendrites appear in green and the partially traced axon in amber. Scroll to explore.', 'Rat hippocampus · CA1 pyramidal cell', 'NeuroMorpho.Org · NMO_00227'],
     ['Follow them.\nFind them again.', 'Remember the three highlighted spheres. Keep following as their colors fade.', 'Eight spheres · three targets', 'FocusLab · task preview']
   ]
 };
@@ -174,7 +174,7 @@ export function createHomeFilm(root, { loadMotion }) {
         headerObserver.observe(bar);
       }).catch(() => { if (generation === token) root.classList.add('film-static'); });
       try {
-        const module = await import('./film-scene.js?v=6');
+        const module = await import('./film-scene.js?v=9');
         if (!active || generation !== token) return;
         scene = module.createFilmScene(canvas);
         resize();

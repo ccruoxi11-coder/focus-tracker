@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#e7f6f4">
+  <meta name="theme-color" content="#faf7f8">
   <meta name="description" content="Focus Lab 多目标追踪。在浏览器里完成日常练习、候选受控测评、轨迹回放和 90 天计划。速度是本应用的相对尺度，不是综合认知分数或医学判断。">
   <title>Focus Lab · 多目标追踪训练</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="./ui.css?v=2">
   <link rel="stylesheet" href="./polish.css?v=3.0.0">
   <link rel="stylesheet" href="./mobile-controls.css?v=3.0.0">
-  <link rel="stylesheet" href="./film.css?v=7">
+  <link rel="stylesheet" href="./film.css?v=9">
 </head>
 <body>
   <div id="landing">
@@ -46,18 +46,18 @@
             <div class="film-deck" aria-hidden="true">
               <div class="exhibit-card" data-card="0">
                 <div class="film-visual film-media-slot">
-                  <img class="film-poster" src="./media/focus-fibers.webp" width="1280" height="960" fetchpriority="high" alt="">
+                  <img class="film-poster" src="./media/focus-fibers.webp?v=9" width="1280" height="960" fetchpriority="high" alt="">
                   <canvas id="film-canvas" hidden></canvas>
                 </div>
               </div>
               <div class="exhibit-card" data-card="1" inert>
                 <div class="film-visual film-media-slot">
-                  <img class="film-poster" src="./media/focus-neuron.webp" width="1280" height="960" loading="lazy" alt="">
+                  <img class="film-poster" src="./media/focus-neuron.webp?v=9" width="1280" height="960" loading="lazy" alt="">
                 </div>
               </div>
               <div class="exhibit-card" data-card="2" inert>
                 <div class="film-visual film-media-slot">
-                  <img class="film-poster" src="./media/focus-tracking.webp" width="1280" height="960" loading="lazy" alt="">
+                  <img class="film-poster" src="./media/focus-tracking.webp?v=9" width="1280" height="960" loading="lazy" alt="">
                 </div>
               </div>
             </div>
@@ -82,10 +82,10 @@
 
       <section class="film-gallery" id="film-media" aria-labelledby="film-media-title">
         <div class="film-gallery-heading"><h2 id="film-media-title"><span class="lang-zh">十二秒，从纤维到追踪。</span><span class="lang-en">From fibers to focus in twelve seconds.</span></h2><p><span class="lang-zh">顺着纤维束的弧线，看看单个神经元如何分支，再试着跟住移动的球。</span><span class="lang-en">Follow the sweep of a fiber bundle and the branches of a single cell. Then try to keep the moving targets in sight.</span></p></div>
-        <figure class="film-feature" data-film-reveal><button type="button" class="film-video-cover" data-story-watch aria-label="播放演示视频 / Play the demonstration"><img src="./media/focus-fibers.webp" alt="" width="1280" height="960" loading="lazy"><span class="film-video-label"><span class="film-video-circle" aria-hidden="true">▶</span><span class="lang-zh">播放演示</span><span class="lang-en">Watch the film</span><small>00:12</small></span></button><figcaption><span class="lang-zh">纤维束为原创形态示意，第二幕的神经元来自大鼠海马 CA1 的真实重建。</span><span class="lang-en">The fiber bundle is an original illustration. The neuron is a published reconstruction from the rat hippocampus.</span> <a href="./sources.html"><span class="lang-zh">素材与署名</span><span class="lang-en">Sources and credits</span></a></figcaption></figure>
+        <figure class="film-feature" data-film-reveal><button type="button" class="film-video-cover" data-story-watch aria-label="播放演示视频 / Play the demonstration"><img src="./media/focus-fibers.webp?v=9" alt="" width="1280" height="960" loading="lazy"><span class="film-video-label"><span class="film-video-circle" aria-hidden="true">▶</span><span class="lang-zh">播放演示</span><span class="lang-en">Watch the film</span><small>00:12</small></span></button><figcaption><span class="lang-zh">纤维束为原创形态示意，第二幕的神经元来自大鼠海马 CA1 的真实重建。</span><span class="lang-en">The fiber bundle is an original illustration. The neuron is a published reconstruction from the rat hippocampus.</span> <a href="./sources.html"><span class="lang-zh">素材与署名</span><span class="lang-en">Sources and credits</span></a></figcaption></figure>
         <div class="film-stills">
-          <figure data-film-reveal><div class="film-still-image"><img src="./media/focus-identify.webp" alt="三个目标从八颗球中亮起 / Three targets highlighted among eight spheres" width="1280" height="960" loading="lazy"></div><figcaption><h3><span class="lang-zh">先记住，是哪几个。</span><span class="lang-en">First, know your targets.</span></h3><p><span class="lang-zh">亮起的瞬间，是追踪的起点。颜色消失后，位置会继续改变。</span><span class="lang-en">The highlight is your starting point. When the color fades, their positions keep changing.</span></p></figcaption></figure>
-          <figure data-film-reveal><div class="film-still-image"><img src="./media/focus-recall.webp" alt="运动结束后出现球体编号 / Numbered spheres after motion stops" width="1280" height="960" loading="lazy"></div><figcaption><h3><span class="lang-zh">停下之后，找回来。</span><span class="lang-en">When they stop, find them.</span></h3><p><span class="lang-zh">点球体、点编号，或者按数字键。选满目标，再确认答案。</span><span class="lang-en">Tap a sphere, tap a number, or use the number keys. Select the full set, then confirm.</span></p></figcaption></figure>
+          <figure data-film-reveal><div class="film-still-image"><img src="./media/focus-identify.webp?v=9" alt="三个目标从八颗球中亮起 / Three targets highlighted among eight spheres" width="1280" height="960" loading="lazy"></div><figcaption><h3><span class="lang-zh">先记住，是哪几个。</span><span class="lang-en">First, know your targets.</span></h3><p><span class="lang-zh">亮起的瞬间，是追踪的起点。颜色消失后，位置会继续改变。</span><span class="lang-en">The highlight is your starting point. When the color fades, their positions keep changing.</span></p></figcaption></figure>
+          <figure data-film-reveal><div class="film-still-image"><img src="./media/focus-recall.webp?v=9" alt="运动结束后出现球体编号 / Numbered spheres after motion stops" width="1280" height="960" loading="lazy"></div><figcaption><h3><span class="lang-zh">停下之后，找回来。</span><span class="lang-en">When they stop, find them.</span></h3><p><span class="lang-zh">点球体、点编号，或者按数字键。选满目标，再确认答案。</span><span class="lang-en">Tap a sphere, tap a number, or use the number keys. Select the full set, then confirm.</span></p></figcaption></figure>
         </div>
       </section>
 
@@ -231,7 +231,7 @@
   </div>
   <dialog id="film-video-dialog" aria-labelledby="film-video-title">
     <div class="film-dialog-head"><h2 id="film-video-title"><span class="lang-zh">从神经结构，到视觉专注</span><span class="lang-en">From structure to focus</span></h2><button class="button ghost small" data-story-close type="button"><span class="lang-zh">关闭</span><span class="lang-en">Close</span></button></div>
-    <video id="focus-demo-video" controls playsinline preload="none" poster="./media/focus-fibers.webp" width="960" height="720" data-src="./media/focus-demo.mp4?v=6">
+    <video id="focus-demo-video" controls playsinline preload="none" poster="./media/focus-fibers.webp?v=9" width="960" height="720" data-src="./media/focus-demo.mp4?v=9">
       <track kind="captions" data-src="./media/focus-demo.zh.vtt?v=6" srclang="zh" label="中文" default>
       <track kind="captions" data-src="./media/focus-demo.en.vtt?v=6" srclang="en" label="English">
       <span class="lang-zh">浏览器无法播放此视频，请使用上方三个阶段查看演示。</span><span class="lang-en">Use the chapter buttons above if video playback is unavailable.</span>
@@ -252,6 +252,6 @@
       document.body.dataset.page = showLanding ? 'home' : route;
     })();
   </script>
-  <script type="module" src="./app.js?v=7"></script>
+  <script type="module" src="./app.js?v=9"></script>
 </body>
 </html>

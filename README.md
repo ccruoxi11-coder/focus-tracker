@@ -27,7 +27,7 @@ node scripts/serve.mjs
 
 `dist/home-film.js` 将原生页面滚动和主题按钮联动。`dist/film-scene.js` 调度 Three.js 展示场景。优先呈现对应海报，模型就绪后切换至三维画面。减少动态效果、节省数据或 WebGL 不可用时，访客仍可阅读说明并切换海报。离开首页或切到后台会暂停影片并释放展示场景。浏览展示不会写入训练记录。
 
-三个展品共用一个画布。滑动时下一张果冻卡从底部盖入，前卡缩至 96%，相邻卡片使用 WebP 海报。实际操作见[手机首屏截图](dist/media/home-jelly-mobile.png)和[手机交互录屏](dist/media/home-jelly-interactions.mp4)。
+三张展品卡依次采用覆盆子粉、青提绿和蓝莓蓝，海报、影片与实时展品共用这组配色。三个展品共用一个画布。滑动时下一张果冻卡从底部盖入，前卡缩至 96%，相邻卡片使用 WebP 海报。实际操作见[手机首屏截图](dist/media/home-jelly-mobile.png)和[手机交互录屏](dist/media/home-jelly-interactions.mp4)。
 
 `dist/media/` 包含三个主题的 WebP、约十二秒的 H.264 影片与中英文字幕。按下播放后才加载影片，本机服务器支持视频 MIME 和 Range 请求。纤维曲线由 Focus Lab 设计，神经元的坐标和分支连接来自具名重建。详见[展品署名页](dist/sources.html)与[神经元来源](dist/media/neuron-source.json)。
 

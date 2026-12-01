@@ -47,7 +47,10 @@ try {
     const stills = [
       { file: 'focus-fibers.webp', progress: .08 },
       { file: 'focus-neuron.webp', progress: .63 },
-      { file: 'focus-tracking.webp', progress: .77 }
+      { file: 'focus-tracking.webp', progress: .77 },
+      { file: 'focus-identify.webp', progress: .775 },
+      { file: 'focus-track.webp', progress: .87 },
+      { file: 'focus-recall.webp', progress: .966 }
     ];
     for (const still of stills) {
       const encoded = await page.evaluate(progress => {

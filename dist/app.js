@@ -4,7 +4,7 @@ import { openReplay } from './replay.js?v=2.0.3';
 import { exportTrialTSV, exportEventTSV, exportDataDictionary } from './protocol.js?v=2.0.0';
 import { t, getLocale, setLocale, applyStatic } from './i18n.js?v=1';
 import { destroyTour } from './tour.js?v=2';
-import { createHomeFilm } from './home-film.js?v=7';
+import { createHomeFilm } from './home-film.js?v=9';
 
 const main = document.querySelector('#main-content');
 const homeFilm = createHomeFilm(document.querySelector('#focus-film'), { loadMotion });
@@ -280,6 +280,7 @@ function downloadResearch(kind) {
 }
 function setShell(showApp) {
   document.body.classList.toggle('is-landing', !showApp);
+  document.querySelector('meta[name="theme-color"]').content = showApp ? '#e7f6f4' : '#faf7f8';
   const shell = document.querySelector('.app-shell');
   const landing = document.querySelector('#landing');
   if (shell) shell.hidden = !showApp;
