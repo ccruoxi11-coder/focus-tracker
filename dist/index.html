@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#e7f6f4">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
   <meta name="description" content="Focus Lab 多目标追踪。在浏览器里完成日常练习、候选受控测评、轨迹回放和 90 天计划。速度是本应用的相对尺度，不是综合认知分数或医学判断。">
   <title>Focus Lab · 多目标追踪训练</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
@@ -11,16 +13,19 @@
   <link rel="stylesheet" href="./landing.css?v=2.0.2">
   <link rel="stylesheet" href="./jelly.css?v=1.1">
   <link rel="stylesheet" href="./vendor/driver.css">
-  <link rel="stylesheet" href="./ui.css?v=2">
+  <link rel="stylesheet" href="./ui.css?v=3">
 </head>
 <body>
+  <a class="skip-link" href="#landing-top" data-i18n="skip">跳到主要内容</a>
+  <noscript><p class="noscript">需要启用 JavaScript 才能开始追踪训练。练习记录只留在这台浏览器里，不会上传到服务器。</p></noscript>
   <div id="landing">
     <header class="landing-bar">
       <a class="brand landing-brand" href="#home" data-page="home" aria-label="Focus Lab 产品介绍">
         <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 5H5v9M29 5h6v9M5 26v9h9M35 26v9h-9"/><circle cx="20" cy="20" r="7"/><circle cx="20" cy="20" r="2"/></svg>
         <span>focus<span class="brand-light">lab</span><small>多目标追踪</small></span>
       </a>
-      <nav class="landing-nav" aria-label="产品介绍">
+      <button class="icon-button landing-menu" type="button" id="landing-menu" aria-expanded="false" aria-controls="landing-nav" data-i18n="menu">菜单</button>
+      <nav class="landing-nav" id="landing-nav" aria-label="产品介绍">
         <a href="#method" data-scroll="method" data-i18n="navMethod">怎么练</a>
         <a href="#modes" data-scroll="modes" data-i18n="navModes">两种训练</a>
         <a href="#scoring" data-scroll="scoring" data-i18n="navScore">评分依据</a>
@@ -31,7 +36,7 @@
       <a class="button small" href="#training" data-page="training" data-i18n="enter">进入训练</a>
     </header>
 
-    <main id="landing-top">
+    <main id="landing-top" tabindex="-1">
       <section class="landing-hero">
         <div class="landing-copy">
           <p class="eyebrow">Focus Lab · 多目标追踪</p>
@@ -177,6 +182,7 @@
     <footer class="landing-foot">
       <span>Focus Lab · 独立练习版本</span>
       <span>记录保存在当前浏览器 · 不需要账号</span>
+      <p id="origin-note" class="landing-note" hidden></p>
     </footer>
   </div>
 
@@ -192,7 +198,7 @@
         <a href="#plan" data-page="plan"><span class="nav-icon">▦</span><span data-i18n="routePlan">90 天计划</span></a>
         <a href="#guide" data-page="guide"><span class="nav-icon">◇</span><span data-i18n="routeGuide">训练指南</span></a>
       </nav>
-      <div class="sidebar-bottom"><div class="local-badge"><span></span>记录保存在当前浏览器</div><button id="export-button" class="text-button" type="button">导出训练数据 <span>↗</span></button><div class="profile"><span class="avatar">F</span><div>我的专注练习<small>个人版 · 本地记录</small></div></div></div>
+      <div class="sidebar-bottom"><div class="local-badge"><span></span>记录保存在当前浏览器</div><button id="export-button" class="text-button" type="button"><span class="export-long">导出训练数据</span><span class="export-short">导出</span> <span aria-hidden="true">↗</span></button><div class="profile"><span class="avatar">F</span><div>我的专注练习<small>个人版 · 本地记录</small></div></div></div>
     </aside>
     <div class="main-shell">
       <header class="topbar"><span id="breadcrumb">训练总览</span><div><button class="button ghost small lang-toggle" type="button" data-i18n="langButton">EN</button><a class="text-link" href="#home" data-page="home"><span data-i18n="routeHome">产品介绍</span></a><span class="time-label" id="date-label"></span><button class="icon-button" id="help-button" type="button" aria-label="打开训练指南">?</button><span class="avatar avatar-small">F</span></div></header>
@@ -202,17 +208,7 @@
   </div>
   <div id="toast" role="status" class="toast" hidden></div>
   <dialog id="confirm-dialog"><h2>结束本次练习？</h2><p>已完成的轮次会作为未完成练习保留。完整训练成绩会在完成全部轮次后生成。</p><div class="dialog-actions"><button class="button secondary" id="cancel-leave" type="button">继续练习</button><button class="button" id="confirm-leave" type="button">结束并返回</button></div></dialog>
-  <script>
-    (function () {
-      var route = location.hash.slice(1);
-      var showLanding = !route || route === 'home';
-      var shell = document.querySelector('.app-shell');
-      var page = document.querySelector('#landing');
-      if (shell) shell.hidden = showLanding;
-      if (page) page.hidden = !showLanding;
-      document.body.classList.toggle('is-landing', showLanding);
-    })();
-  </script>
-  <script type="module" src="./app.js?v=2.1.2"></script>
+  <script src="./boot.js?v=1"></script>
+  <script type="module" src="./app.js?v=2.2.0"></script>
 </body>
 </html>

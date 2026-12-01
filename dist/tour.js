@@ -1,5 +1,5 @@
 import { driver } from './vendor/driver.js';
-import { t, getLocale } from './i18n.js?v=1';
+import { t, getLocale } from './i18n.js?v=2';
 
 const SEEN = 'focus-lab.tour';
 let active;

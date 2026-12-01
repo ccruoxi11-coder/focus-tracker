@@ -49,7 +49,7 @@ export function openReplay(trial, { toast = () => {} } = {}) {
   const header = element('div', undefined, 'display:flex;justify-content:space-between;align-items:center;gap:12px;');
   const title = element('h2', '种子回放', 'font:500 21px/1.5 system-ui,sans-serif;margin:0;');
   title.id = 'replay-title';
-  const dismiss = element('button', '关闭', 'min-height:38px;padding:6px 14px;border:1px solid rgba(255,255,255,.8);border-radius:999px;background:rgba(255,255,255,.7);color:#1c2836;font:14px system-ui,sans-serif;cursor:pointer;box-shadow:inset 0 1px 0 #fff;');
+  const dismiss = element('button', '关闭', 'min-height:44px;padding:8px 14px;border:1px solid rgba(255,255,255,.8);border-radius:999px;background:rgba(255,255,255,.7);color:#1c2836;font:14px system-ui,sans-serif;cursor:pointer;box-shadow:inset 0 1px 0 #fff;');
   dismiss.type = 'button';
   dismiss.dataset.replayClose = '';
   header.append(title, dismiss);
@@ -65,7 +65,7 @@ export function openReplay(trial, { toast = () => {} } = {}) {
   const controls = element('div', undefined, 'display:flex;flex-wrap:wrap;gap:9px;');
   const buttons = [];
   function button(text, action) {
-    const node = element('button', text, 'min-height:42px;padding:9px 16px;border:1px solid rgba(255,255,255,.75);border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(214,236,242,.55));color:#163042;font:500 14px system-ui,sans-serif;cursor:pointer;box-shadow:inset 0 1px 0 #fff, 0 6px 16px rgba(80,120,150,.12);');
+    const node = element('button', text, 'min-height:44px;padding:9px 16px;border:1px solid rgba(255,255,255,.75);border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(214,236,242,.55));color:#163042;font:500 14px system-ui,sans-serif;cursor:pointer;box-shadow:inset 0 1px 0 #fff, 0 6px 16px rgba(80,120,150,.12);');
     node.type = 'button';
     node.dataset.replayAction = action;
     controls.appendChild(node);

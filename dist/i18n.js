@@ -3,6 +3,8 @@ const listeners = new Set();
 
 const zh = {
   langButton: 'EN',
+  menu: '菜单',
+  skip: '跳到主要内容',
   heroTitle: '把该看住的，看住。',
   startPractice: '开始练习',
   quick: '5 轮快速体验',
@@ -59,6 +61,8 @@ const zh = {
 
 const en = {
   langButton: '中文',
+  menu: 'Menu',
+  skip: 'Skip to content',
   heroTitle: 'Keep the targets in sight.',
   startPractice: 'Start practice',
   quick: '5-round trial',
