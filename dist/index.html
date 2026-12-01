@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#e9ebee">
   <meta name="description" content="Practice multiple object tracking, replay your rounds and follow a 90-day plan. Focus Lab measures speed on its own relative scale.">
@@ -238,18 +240,7 @@
   </dialog>
   <div id="toast" role="status" class="toast" hidden></div>
   <dialog id="confirm-dialog"><h2>End this session?</h2><p>Completed rounds will be saved as a partial session. Finish all rounds to receive a full session result.</p><div class="dialog-actions"><button class="button secondary" id="cancel-leave" type="button">Keep practicing</button><button class="button" id="confirm-leave" type="button">End and return</button></div></dialog>
-  <script>
-    (function () {
-      var route = location.hash.slice(1);
-      var showLanding = !route || route === 'home';
-      var shell = document.querySelector('.app-shell');
-      var page = document.querySelector('#landing');
-      if (shell) shell.hidden = showLanding;
-      if (page) page.hidden = !showLanding;
-      document.body.classList.toggle('is-landing', showLanding);
-      document.body.dataset.page = showLanding ? 'home' : route;
-    })();
-  </script>
-  <script type="module" src="./app.js?v=11"></script>
+  <script src="./initial-route.js?v=12"></script>
+  <script type="module" src="./app.js?v=12"></script>
 </body>
 </html>

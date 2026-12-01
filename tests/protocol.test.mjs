@@ -224,6 +224,15 @@ test('trial export keeps invalid and legacy records, control characters, seeds, 
   assert.match(quoted, /'"unclosed\\nsecond line/);
 });
 
+test('TSV note controls remain visible and never alter table boundaries', () => {
+  const note = '\u0000=\u000bnote\u0085next\u2028text\u2029end';
+  const sessions = [{ id: 'local-note', note, trials: [{ correct: false }] }];
+  const [header, row] = exportTrialTSV(sessions).trimEnd().split('\n');
+  const index = header.split('\t').indexOf('note');
+  assert.equal(row.split('\t')[index], "'\\u0000=\\u000bnote\\u0085next\\u2028text\\u2029end");
+  assert.equal(sessions[0].note, note);
+});
+
 test('event export uses seconds, leaves missing legacy timing unknown and supplies a dictionary', () => {
   const modern = record({ events: [{ type: 'blur', phase: 'track', trial: 1, onsetMs: 3500, durationMs: 0 }], trials: [{ valid: false, reason: 'blur', motionSeed: 4, stages: [{ phase: 'identify', onsetMs: 0, offsetMs: 2000 }, { phase: 'track', onsetMs: 2000, offsetMs: 3500 }] }] });
   const old = { id: 'legacy', trials: [{ speed: 1, correct: true, hits: 4, targetCount: 4 }] };

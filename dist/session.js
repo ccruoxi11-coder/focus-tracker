@@ -1,5 +1,5 @@
-import { makeId, adjustSpeed, summarizeSession } from './model.js?v=10';
-import { APP_VERSION, makeProtocol, createStaircase, advanceStaircase, shouldFinishAssessment, summarizeAssessment, comparisonKey } from './protocol.js?v=10';
+import { makeId, adjustSpeed, summarizeSession } from './model.js?v=12';
+import { APP_VERSION, makeProtocol, createStaircase, advanceStaircase, shouldFinishAssessment, summarizeAssessment, comparisonKey } from './protocol.js?v=12';
 import { createRandom } from './physics.js?v=10';
 import { summarizeFrames, qualityReason } from './presentation.js?v=10';
 

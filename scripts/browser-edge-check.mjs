@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setTimeout as wait } from 'node:timers/promises';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const output = new URL('../test-results/', import.meta.url);
@@ -27,8 +28,16 @@ async function backup(page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem('focus-tracker.v1') || '{"sessions":[]}'));
 }
 
-async function record(page) {
-  return (await backup(page)).sessions.at(-1);
+async function record(page, ready = () => true) {
+  // Persistence uses browser locks. Poll on the test runner's real clock while
+  // the page's virtual clock stays at the phase being inspected.
+  const deadline = Date.now() + 5000;
+  do {
+    const snapshot = (await backup(page)).sessions.at(-1);
+    if (snapshot && ready(snapshot)) return snapshot;
+    await wait(20);
+  } while (Date.now() < deadline);
+  assert.fail('Timed out waiting for the expected saved session state: ' + ready);
 }
 
 const current = session => session.trials.at(-1);
@@ -42,6 +51,7 @@ async function calibrate(page) {
   await page.locator('#open-calibration').click();
   await page.locator('#viewing-distance').fill('50');
   await page.locator('#save-calibration').click();
+  await page.locator('#calibration-dialog').waitFor({ state: 'hidden' });
   assert.ok((await backup(page)).calibration?.id);
 }
 
@@ -62,6 +72,7 @@ async function begin(page, mode = 'practice') {
     return ['#training-mode', '#targets', '#trials', '#trackingSeconds', '#speed'].map(selector => document.querySelector(selector).disabled);
   });
   assert.ok(locks.every(Boolean), 'mode and settings must lock during preflight');
+  await page.getByRole('button', { name: 'Checking the display…' }).waitFor();
   await page.clock.runFor(650);
   const started = await record(page);
   assert.equal(started.mode, mode);
@@ -74,7 +85,7 @@ async function resumeAndCheck(page, prior, invalidCount) {
   const old = current(prior);
   await page.locator('#resume-button').click();
   await page.clock.runFor(40);
-  const next = await record(page);
+  const next = await record(page, session => session.trials.length > prior.trials.length);
   assert.notEqual(current(next).seed, old.seed, 'restart must randomize motion');
   assert.equal(current(next).speed, old.speed, 'invalid trial must not change difficulty');
   assert.equal(next.quality.invalidTrials, invalidCount);
@@ -83,8 +94,8 @@ async function resumeAndCheck(page, prior, invalidCount) {
   return next;
 }
 
-async function submitTargets(page) {
-  const snapshot = await record(page);
+async function submitTargets(page, attempt) {
+  const snapshot = await record(page, session => (!attempt || session.trials.length === attempt) && current(session).phases.at(-1)?.phase === 'recall');
   assert.equal(current(snapshot).phases.at(-1).phase, 'recall');
   for (const id of current(snapshot).targets) await page.locator(`#main-content [data-ball="${id}"]`).click();
   await page.locator('#submit-button').click();
@@ -93,7 +104,7 @@ async function submitTargets(page) {
 async function finishPartial(page) {
   await page.locator('#quit-button').click();
   await page.locator('#confirm-leave').click();
-  return record(page);
+  return record(page, session => session.status === 'partial');
 }
 
 async function scenario(name, check) {
@@ -110,6 +121,61 @@ async function scenario(name, check) {
 }
 
 try {
+  await scenario('earlier-record-display-and-backup', async page => {
+    const unfinished = [
+      ...['aborted', 'cancelled', 'incomplete', 'interrupted'].map(status => ({ id: status, status })),
+      { id: 'flagged-active', active: true }, { id: 'current-checkpoint' }
+    ];
+    const sessions = [
+      { id: 'summary-only', summary: { score: 0.731, totalTrials: 20 }, note: 'Day 2: speed < 1 & steady' },
+      ...unfinished.map(record => ({ ...record, summary: { score: 1.23, totalTrials: 10 } })),
+      {
+        id: 'incomplete-metadata', mode: 'assessment',
+        summary: { score: null, totalTrials: 1, accuracy: 'unavailable', invalidTrials: 'unknown', reversalCount: 'unknown', boundaryHits: 'unknown' },
+        settings: { targets: 'unavailable', trackingSeconds: '8' },
+        environment: { geometry: { width: 'unknown', height: 900 } },
+        calibration: { viewingDistanceCm: 'not recorded' },
+        trials: [null, { correct: true, speed: 0.8, hits: 'unknown', targetCount: 4 }, { correct: true, status: 'invalid', speed: 0.8 }]
+      }
+    ];
+    await page.evaluate(records => localStorage.setItem('focus-tracker.v1', JSON.stringify({ version: 1, sessions: records, activeSession: { id: 'current-checkpoint' } })), sessions);
+    await page.reload();
+    await page.locator('.sidebar [data-page="history"]').click();
+    for (const record of unfinished) {
+      const button = page.locator(`[data-result="${record.id}"]`);
+      const cells = page.locator('tr', { has: button }).locator('td');
+      assert.match(await cells.nth(1).textContent(), /Incomplete/);
+      assert.match(await cells.nth(3).textContent(), /^—/);
+      await button.click();
+      await page.getByRole('heading', { name: 'This record is not finished.' }).waitFor();
+      assert.equal(await page.locator('.results-metrics strong').first().textContent(), 'Empty');
+      await page.locator('.sidebar [data-page="history"]').click();
+    }
+    const historyRow = page.locator('tr', { has: page.locator('[data-result="incomplete-metadata"]') });
+    assert.equal(await historyRow.locator('td').nth(2).textContent(), '1 / —');
+    assert.equal(await historyRow.locator('td').nth(4).textContent(), '—');
+    await page.locator('[data-result="incomplete-metadata"]').click();
+    assert.deepEqual(await page.locator('.results-metrics strong').allTextContents(), ['Empty', '1', '—', '—']);
+    const rows = page.locator('#result-next tbody tr');
+    assert.equal(await rows.count(), 3);
+    assert.match(await rows.nth(0).textContent(), /Round details unavailable/);
+    assert.equal(await rows.nth(1).locator('td').nth(2).textContent(), '— / 4');
+    assert.match(await rows.nth(2).textContent(), /Excluded/);
+    assert.equal(await page.locator('.trial-bars .chart-point').count(), 1);
+    const setup = await page.locator('#result-next aside').textContent();
+    for (const field of ['— targets · 8 s', 'Viewport — × 900', 'distance — cm', 'Reversals — · boundary hits —']) assert.ok(setup.includes(field), field);
+    await page.locator('.sidebar [data-page="history"]').click();
+    await page.locator('[data-result="summary-only"]').click();
+    assert.equal(await page.locator('.results-metrics strong').first().textContent(), '0.73');
+    assert.equal(await page.locator('#session-note').inputValue(), sessions[0].note);
+    assert.match(await page.locator('#result-next').textContent(), /Training settings unavailable/);
+    assert.deepEqual((await backup(page)).sessions, sessions);
+    const original = 'unreadable earlier data';
+    await page.evaluate(text => localStorage.setItem('focus-tracker.v1', text), original);
+    const [recovery] = await Promise.all([page.waitForEvent('download'), page.locator('#export-button').click()]);
+    assert.equal(await readFile(await recovery.path(), 'utf8'), original);
+  });
+
   await scenario('assessment-calibration-and-resize', async page => {
     await page.locator('#training-mode').selectOption('assessment');
     await page.locator('#start-button').click();
@@ -125,6 +191,7 @@ try {
       return ['#training-mode', '#targets', '#trials', '#trackingSeconds', '#speed'].map(selector => document.querySelector(selector).disabled);
     });
     assert.ok(locks.every(Boolean));
+    await page.getByRole('button', { name: 'Checking the display…' }).waitFor();
     await page.clock.runFor(650);
     const before = await record(page);
     assert.equal(before.mode, 'assessment');
@@ -132,7 +199,7 @@ try {
     assert.equal(before.summary.score, null);
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.clock.runFor(80);
-    const changed = await record(page);
+    const changed = await record(page, session => session.status === 'paused');
     assert.equal(changed.quality.comparable, false);
     assert.equal(changed.status, 'paused');
     assert.equal(current(changed).valid, false);
@@ -149,35 +216,35 @@ try {
   await scenario('invalid-restart-and-feedback-pause', async page => {
     let snapshot = await begin(page);
     await page.locator('#pause-button').click();
-    snapshot = await record(page);
+    snapshot = await record(page, session => session.status === 'paused');
     assert.equal(current(snapshot).invalidReason, 'manual_pause');
     assert.equal(snapshot.summary.invalidTrials, 1);
     await resumeAndCheck(page, snapshot, 1);
     await page.clock.runFor(2600);
-    assert.equal(current(await record(page)).phases.at(-1).phase, 'track');
+    assert.equal(current(await record(page, session => current(session).phases.at(-1)?.phase === 'track')).phases.at(-1).phase, 'track');
     await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
       document.dispatchEvent(new Event('visibilitychange'));
       delete document.hidden;
     });
-    snapshot = await record(page);
+    snapshot = await record(page, session => session.status === 'paused');
     assert.equal(current(snapshot).invalidReason, 'hidden');
     await resumeAndCheck(page, snapshot, 2);
     await page.clock.runFor(2600);
     await page.clock.fastForward(600);
-    snapshot = await record(page);
+    snapshot = await record(page, session => session.status === 'paused');
     assert.equal(current(snapshot).invalidReason, 'frame_gap');
     await resumeAndCheck(page, snapshot, 3);
     await page.clock.runFor(7800);
-    assert.equal(current(await record(page)).phases.at(-1).phase, 'recall');
+    assert.equal(current(await record(page, session => current(session).phases.at(-1)?.phase === 'recall')).phases.at(-1).phase, 'recall');
     await page.clock.fastForward(600);
-    snapshot = await record(page);
+    snapshot = await record(page, session => session.status === 'paused');
     assert.equal(current(snapshot).invalidReason, 'frame_gap');
     await shot(page, 'edge-interruption');
     await resumeAndCheck(page, snapshot, 4);
     await page.clock.runFor(7800);
     await submitTargets(page);
-    const feedback = await record(page);
+    const feedback = await record(page, session => current(session).valid === true);
     assert.equal(answered(feedback).length, 1);
     assert.equal(current(feedback).valid, true);
     await page.locator('#pause-button').click();
@@ -185,7 +252,7 @@ try {
     assert.equal(answered(await record(page)).length, 1);
     await page.locator('#resume-button').click();
     await page.clock.runFor(1650);
-    const next = await record(page);
+    const next = await record(page, session => session.trials.length > feedback.trials.length);
     assert.equal(answered(next).length, 1);
     assert.equal(next.summary.invalidTrials, 4);
     assert.equal(current(next).speed, 0.92, 'feedback resume must not adapt twice');
@@ -204,7 +271,7 @@ try {
     });
     await page.getByRole('heading', { name: '3D display interrupted' }).waitFor();
     assert.equal(await page.locator('#pause-button').isDisabled(), true);
-    const lost = await record(page);
+    const lost = await record(page, session => session.status === 'paused');
     assert.equal(current(lost).invalidReason, 'webgl_lost');
     assert.equal(lost.summary.score, null);
     await page.clock.runFor(9000);
@@ -222,9 +289,10 @@ try {
     for (let index = 0; index < 5; index++) {
       await page.clock.runFor(7800);
       if (index === 4) {
+        await record(page, session => session.trials.length === 5 && current(session).phases.at(-1)?.phase === 'recall');
         await page.evaluate(() => { Storage.prototype.setItem = function () { throw new DOMException('Quota exceeded in isolated browser test', 'QuotaExceededError'); }; });
       }
-      await submitTargets(page);
+      await submitTargets(page, index + 1);
       await page.clock.runFor(1650);
     }
     await page.locator('#download-unsaved').waitFor();
@@ -242,6 +310,16 @@ try {
     assert.equal(complete.completed, true);
     assert.equal(answered(complete).length, 5);
     assert.notEqual((await record(page)).completed, true, 'persisted data remains an older checkpoint after quota failure');
+    const original = 'unreadable earlier data';
+    await page.evaluate(text => { Storage.prototype.getItem = () => text; }, original);
+    const [recovery] = await Promise.all([page.waitForEvent('download'), page.locator('#export-button').click()]);
+    const recovered = JSON.parse(await readFile(await recovery.path(), 'utf8'));
+    assert.equal(recovered.originalStorageText, original);
+    assert.deepEqual(recovered.sessions.find(item => item.id === unsaved.id), unsaved);
+    await page.evaluate(() => { Storage.prototype.getItem = () => { throw new Error('Browser storage unavailable'); }; });
+    const [memory] = await Promise.all([page.waitForEvent('download'), page.locator('#export-button').click()]);
+    const cached = JSON.parse(await readFile(await memory.path(), 'utf8'));
+    assert.deepEqual(cached.sessions.find(item => item.id === unsaved.id), unsaved);
     await shot(page, 'edge-quota-recovery');
   });
   assert.deepEqual(pageErrors, [], 'browser scripts must not throw');

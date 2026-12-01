@@ -1,8 +1,9 @@
-import { loadData, saveData, defaultData, getPlan, getStats, dateKey, sessionSummary } from './model.js?v=10';
-import { REASONS } from './session.js?v=10';
-import { TrainingView } from './training-ui.js?v=10';
+import { STORAGE_KEY, loadData, defaultData, getPlan, getStats, dateKey, sessionSummary } from './model.js?v=12';
+import { createLocalWriter, mergeEditedFields } from './local-writes.js?v=12';
+import { REASONS } from './session.js?v=12';
+import { TrainingView } from './training-ui.js?v=12';
 import { openReplay } from './replay.js?v=11';
-import { exportTrialTSV, exportEventTSV, exportDataDictionary } from './protocol.js?v=10';
+import { exportTrialTSV, exportEventTSV, exportDataDictionary, trialStatus } from './protocol.js?v=12';
 import { t, applyStatic } from './i18n.js?v=10';
 import { destroyTour } from './tour.js?v=10';
 import { createHomeFilm } from './home-film.js?v=11';
@@ -18,6 +19,8 @@ let trainingView = null;
 let savedResult = null;
 let replay = null;
 const unsavedRecords = new Map();
+const writer = createLocalWriter();
+let finalSavePending = false;
 let leavingFor = null;
 let toastTimer;
 let pageMotion = null;
@@ -27,10 +30,19 @@ const routeKeys = { home: 'routeHome', dashboard: 'routeDashboard', training: 'r
 function reducedMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
 function escape(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  return text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+function measurement(value, suffix = '') {
+  const number = typeof value === 'string' && value.trim() ? Number(value) : value;
+  return Number.isFinite(number) ? String(number) + suffix : '—';
 }
 function fixed(value) { return Number.isFinite(value) ? value.toFixed(2) : '—'; }
-function formatDate(value) { return new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }); }
+function formatDate(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '—';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+}
 function notice(message) { return message ? `<div class="notice error" role="alert">${escape(message)}</div>` : ''; }
 function toast(message) {
   const element = document.querySelector('#toast');
@@ -39,10 +51,9 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { element.hidden = true; }, 3500);
 }
-function persist(next) {
-  if (storageError) throw new Error('Unable to read existing records. Export a backup or check browser storage before trying again.');
-  saveData(next);
-  data = next;
+async function persist(change) {
+  data = await writer.update(change);
+  storageError = '';
 }
 function freshData() {
   if (storageError) throw new Error(storageError);
@@ -109,25 +120,59 @@ function renderDashboard() {
   bindChart(main);
 }
 function saveRecord(record) {
-  const next = freshData();
-  const index = next.sessions.findIndex(item => item.id === record.id);
-  if (index < 0) next.sessions.push(record); else next.sessions[index] = record;
-  next.activeSession = ['complete','partial'].includes(record.status) ? null : { id: record.id };
-  persist(next);
+  const { persisted, saveError, ...snapshot } = record;
+  return persist(next => {
+    const index = next.sessions.findIndex(item => item.id === snapshot.id);
+    if (index < 0) next.sessions.push(snapshot);
+    else {
+      // Notes can be edited in another tab while this session is running.
+      snapshot.note = next.sessions[index].note ?? snapshot.note;
+      next.sessions[index] = snapshot;
+    }
+    if (!['complete', 'partial'].includes(snapshot.status)) next.activeSession = { id: snapshot.id };
+    else if ((next.activeSession?.id ?? next.activeSession) === snapshot.id) next.activeSession = null;
+  });
 }
 function renderTraining() {
-  trainingView = new TrainingView({ container: main, data, heading, steps, toast,
-    onSavePreferences: patch => { const next = freshData(); Object.assign(next, patch); persist(next); },
+  const viewData = data;
+  trainingView = new TrainingView({ container: main, data: viewData, heading, steps, toast,
+    onSavePreferences: patch => {
+      const original = { ...viewData.settings };
+      const originalMode = viewData.trainingMode;
+      const originalCalibration = viewData.calibration?.id;
+      return persist(next => {
+        if (patch.settings) next.settings = mergeEditedFields(next.settings, original, patch.settings);
+        if (patch.trainingMode) {
+          next.trainingMode = mergeEditedFields({ mode: next.trainingMode }, { mode: originalMode }, { mode: patch.trainingMode }).mode;
+        }
+        if (patch.calibration) {
+          if (next.calibration?.id !== originalCalibration && next.calibration?.id !== patch.calibration.id) {
+            throw new Error('Another tab changed the display calibration. Reopen training to review it before calibrating again.');
+          }
+          next.calibration = patch.calibration;
+        }
+      }).then(() => { viewData.trainingMode = data.trainingMode; });
+    },
     onCheckpoint: saveRecord,
     onQuit: () => askLeave('dashboard'),
-    onFinished: record => {
+    onFinished: async record => {
       savedResult = record;
-      try { saveRecord(record); savedResult.persisted = true; unsavedRecords.delete(record.id); }
-      catch (error) { savedResult.persisted = false; savedResult.saveError = error.message; unsavedRecords.set(record.id, savedResult); }
+      finalSavePending = true;
+      unsavedRecords.set(record.id, record);
+      document.querySelector('#confirm-dialog').close();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      document.querySelector('#quit-button').disabled = true;
+      document.querySelector('#pause-button').disabled = true;
+      document.querySelector('#training-save-status').textContent = 'Saving your session…';
+      try {
+        await saveRecord(record);
+        record.persisted = true;
+        record.note = data.sessions.find(item => item.id === record.id)?.note ?? record.note;
+        unsavedRecords.delete(record.id);
+      } catch (error) { record.persisted = false; record.saveError = error.message; }
+      finally { finalSavePending = false; }
       const destination = leavingFor || 'result';
       leavingFor = null;
-      document.querySelector('#confirm-dialog').close();
       navigate(savedResult.persisted === false ? 'result' : destination);
     }
   });
@@ -146,7 +191,7 @@ function restoreFocus() {
 }
 function stopSessionAndLeave() { trainingView?.finish(); }
 function summaryFor(record) {
-  return sessionSummary(record) || { score: null, accuracy: 0, hitRate: 0, totalTrials: 0, correctTrials: 0, invalidTrials: 0 };
+  return sessionSummary(record) || {};
 }
 // Older records stored explanatory text in Chinese. Translate it only for display.
 const legacyReasons = new Map([
@@ -162,10 +207,16 @@ const legacyReasons = new Map([
   ['显示条件发生变化，阈值留空。', 'Display conditions changed. No threshold is available.']
 ]);
 function displayQualityReason(reason) {
-  if (!reason) return '';
-  return legacyReasons.get(reason) ?? String(reason).split('；').map(part => legacyReasons.get(part) ?? part).join('; ');
+  if (typeof reason !== 'string') return '';
+  return legacyReasons.get(reason) ?? reason.split('；').map(part => legacyReasons.get(part) ?? part).join('; ');
 }
-function completeRecord(record) { return record.completed !== false && !['running','paused','partial','active','pending'].includes(record.status); }
+function completeRecord(record) {
+  if (record.completed === false || record.active === true
+    || ['aborted', 'cancelled', 'running', 'partial', 'incomplete', 'active', 'paused', 'interrupted', 'pending'].includes(record.status)) return false;
+  const activeId = typeof data.activeSession === 'string' ? data.activeSession : data.activeSession?.id;
+  // A finished in-memory result can supersede its last persisted checkpoint.
+  return !activeId || activeId !== record.id || unsavedRecords.get(record.id) === record;
+}
 function modeLabel(record) { return record.mode === 'assessment' ? 'Controlled session' : record.mode === 'practice' ? record.settings?.trials === 5 ? '5-round trial' : 'Practice' : 'Earlier record'; }
 function renderHistory(filter = 'all') {
   const sessions = [...data.sessions].reverse().filter(item => filter === 'all' || (filter === 'legacy' ? !item.mode : item.mode === filter));
@@ -174,7 +225,7 @@ function renderHistory(filter = 'all') {
     : `<div class="empty-table"><strong>Your first practice starts your record</strong><p>After practice, find your result, notes, and rounds here. Records stay in this browser.</p><button class="button" data-action="quick">Try 5 rounds</button></div>`;
   main.innerHTML = heading('Session history', 'Review practice, controlled sessions and earlier records.', '<button class="button secondary small" data-action="export">Back up JSON</button>') + notice(storageError) + `
     <div class="export-row"><div class="setting-field"><label for="history-mode">Record type</label><select id="history-mode"><option value="all">All records</option><option value="practice">Practice</option><option value="assessment">Controlled session</option><option value="legacy">Earlier records</option></select><p class="caption">Filtering changes the list only. Saved records stay as they are.</p></div><div class="export-actions"><button class="button ghost small" data-action="export-trials">Export trials</button><button class="button ghost small" data-action="export-events">Export events</button><button class="button ghost small" data-action="export-dictionary">Data dictionary</button></div></div>
-    <section class="panel"><div class="panel-title"><h2>Records on this device</h2><span>${sessions.length} records</span></div>${sessions.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Type / status</th><th>Valid / excluded</th><th>Speed result</th><th>All correct</th><th>Details</th></tr></thead><tbody>${sessions.map(item => { const summary = summaryFor(item); const complete = completeRecord(item); return `<tr><td>${formatDate(item.finishedAt || item.updatedAt || item.startedAt)}</td><td><span class="status-pill ${complete ? item.mode === 'assessment' ? 'quick' : '' : 'partial'}">${modeLabel(item)}</span><div class="caption">${complete ? item.quality?.comparable === false ? 'Display changed · excluded from trend' : 'Complete' : 'Incomplete'}</div></td><td>${summary.totalTrials} / ${summary.invalidTrials || 0}</td><td>${complete ? fixed(summary.score) : '—'}<div class="caption">${item.mode === 'assessment' ? summary.stable && complete ? 'Candidate threshold' : 'Insufficient data for an estimate' : 'Practice speed index'}</div></td><td>${summary.accuracy}%</td><td><button class="text-link" data-result="${escape(item.id)}">View details</button></td></tr>`; }).join('')}</tbody></table></div>` : empty}</section><div class="notice">Earlier scores keep their original values. Trends group sessions by mode, starting speed, protocol, scoring version and display conditions. Trial exports include excluded attempts.</div>`;
+    <section class="panel"><div class="panel-title"><h2>Records on this device</h2><span>${sessions.length} records</span></div>${sessions.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Type / status</th><th>Valid / excluded</th><th>Speed result</th><th>All correct</th><th>Details</th></tr></thead><tbody>${sessions.map(item => { const summary = summaryFor(item); const complete = completeRecord(item); return `<tr><td>${formatDate(item.finishedAt || item.updatedAt || item.startedAt)}</td><td><span class="status-pill ${complete ? item.mode === 'assessment' ? 'quick' : '' : 'partial'}">${modeLabel(item)}</span><div class="caption">${complete ? item.quality?.comparable === false ? 'Display changed · excluded from trend' : 'Complete' : 'Incomplete'}</div></td><td>${measurement(summary.totalTrials)} / ${measurement(summary.invalidTrials)}</td><td>${complete ? fixed(summary.score) : '—'}<div class="caption">${item.mode === 'assessment' ? summary.stable === true && complete ? 'Candidate threshold' : 'Insufficient data for an estimate' : 'Practice speed index'}</div></td><td>${measurement(summary.accuracy, '%')}</td><td><button class="text-link" data-result="${escape(item.id)}">View details</button></td></tr>`; }).join('')}</tbody></table></div>` : empty}</section><div class="notice">Earlier scores keep their original values. Trends group sessions by mode, starting speed, protocol, scoring version and display conditions. Trial exports include excluded attempts.</div>`;
   document.querySelector('#history-mode').value = filter;
   document.querySelector('#history-mode').addEventListener('change', event => renderHistory(event.target.value));
   document.querySelector('#clear-history-filter')?.addEventListener('click', () => renderHistory('all'));
@@ -185,9 +236,10 @@ function renderResult() {
   const summary = summaryFor(result);
   const complete = completeRecord(result);
   const assessment = result.mode === 'assessment';
-  const valid = result.trials.filter(trial => trial.valid !== false && typeof trial.correct === 'boolean');
+  const trials = Array.isArray(result.trials) ? result.trials : [];
+  const valid = trials.filter(trial => trialStatus(trial) === 'valid');
   const scoreReady = complete && Number.isFinite(summary.score);
-  const status = !complete ? 'This record is not finished.' : assessment ? summary.stable && result.quality?.comparable !== false ? 'This session met the estimate rules.' : 'The estimate conditions were not met.' : 'Practice session complete.';
+  const status = !complete ? 'This record is not finished.' : assessment ? summary.stable === true && result.quality?.comparable !== false ? 'This session met the estimate rules.' : 'The estimate conditions were not met.' : 'Practice session complete.';
   const detail = assessment ? 'The threshold uses this version’s candidate rules and still needs separate validation.' : 'The speed index comes from the valid rounds.';
   const geometry = result.environment?.geometry;
   const saved = result.persisted === false ? false : result.persisted === true || data.sessions.some(item => item.id === result.id);
@@ -199,32 +251,66 @@ function renderResult() {
   const emptyReason = scoreReady ? '' : escape(qualityReason || (!complete ? 'This session is unfinished, so the value stays empty.' : t('emptyEstimate')));
   const scoreLabel = assessment ? t('threshold') : t('practiceIndex');
   main.innerHTML = heading(status, detail, `<button class="button secondary small" data-action="${assessment ? 'assess' : 'train'}">${assessment ? 'Run it again' : 'Practice again'}</button>`) + `
-    <section class="result-block" id="result-now"><h2>${t('resultNow')}</h2><section class="results-hero"><div><span class="tag">${assessment ? 'ASSESSMENT' : result.mode ? 'PRACTICE' : 'EARLIER'}</span><h2 style="margin-top:15px">${modeLabel(result)}</h2><p>${formatDate(result.finishedAt || result.updatedAt || result.startedAt)}</p></div><div class="results-metrics"><div><strong>${scoreReady ? fixed(summary.score) : 'Empty'}</strong><span>${scoreLabel}</span></div><div><strong>${summary.totalTrials}</strong><span>${t('validRounds')}</span></div><div><strong>${summary.invalidTrials || 0}</strong><span>${t('excludedRounds')}</span></div><div><strong>${summary.accuracy}<small>%</small></strong><span>${t('accuracy')}</span></div></div></section><p class="caption">${saved ? t('savedOk') : t('savedNo')}</p></section>
+    <section class="result-block" id="result-now"><h2>${t('resultNow')}</h2><section class="results-hero"><div><span class="tag">${assessment ? 'ASSESSMENT' : result.mode ? 'PRACTICE' : 'EARLIER'}</span><h2 style="margin-top:15px">${modeLabel(result)}</h2><p>${formatDate(result.finishedAt || result.updatedAt || result.startedAt)}</p></div><div class="results-metrics"><div><strong>${scoreReady ? fixed(summary.score) : 'Empty'}</strong><span>${scoreLabel}</span></div><div><strong>${measurement(summary.totalTrials)}</strong><span>${t('validRounds')}</span></div><div><strong>${measurement(summary.invalidTrials)}</strong><span>${t('excludedRounds')}</span></div><div><strong>${measurement(summary.accuracy, '<small>%</small>')}</strong><span>${t('accuracy')}</span></div></div></section><p class="caption">${saved ? t('savedOk') : t('savedNo')}</p></section>
     <section class="result-block" id="result-why"><h2>${t('resultWhy')}</h2>
     ${scoreReady ? '' : `<div class="notice">${emptyReason}</div>`}
     ${assessment && scoreReady ? `<div class="notice">${escape(qualityReason)}${result.quality?.comparable === false ? ' Display conditions changed, so this stays out of the trend.' : ''}</div>` : result.quality?.comparable === false ? `<div class="notice">Display conditions changed. The practice result is kept and left out of the trend.</div>` : ''}
     <p class="caption">${compare}</p></section>
-    <div id="result-save-state">${result.persisted === false ? notice('The result is not saved yet. ' + result.saveError) + `<div class="export-actions section-gap"><button class="button" id="retry-save">Retry save</button><button class="button secondary" id="download-unsaved">Download this record</button></div>` : ''}</div>
+    <div id="result-save-state">${result.persisted === false ? notice(typeof result.saveError === 'string' ? 'The result is not saved yet. ' + result.saveError : 'The result is not saved yet.') + `<div class="export-actions section-gap"><button class="button" id="retry-save">Retry save</button><button class="button secondary" id="download-unsaved">Download this record</button></div>` : ''}</div>
     <section class="result-block" id="result-next"><h2>${t('resultNext')}</h2>
-    <div class="dashboard-layout section-gap"><section class="panel"><div class="panel-title"><h2>Speed by valid round</h2><span>Green marks an all-correct round</span></div>${valid.length ? trialChart(valid) : '<p class="caption">No answered rounds yet.</p>'}<div class="table-wrap"><table><thead><tr><th>Attempt</th><th>Speed</th><th>Hits</th><th>Outcome</th><th>Trajectory</th></tr></thead><tbody>${result.trials.map((trial, index) => { const answered = trial.valid !== false && typeof trial.correct === 'boolean'; return `<tr><td>${index + 1}</td><td>${fixed(trial.speed)}</td><td>${answered ? `${trial.hits} / ${trial.targetCount}` : '—'}</td><td>${answered ? trial.correct ? 'All correct' : 'Missed targets' : `<span class="status-pill partial">Excluded / unanswered</span><div class="caption">${escape(REASONS[trial.invalidReason] || trial.invalidReason || trial.status || 'No valid response')}</div>`}</td><td>${Number.isInteger(trial.seed ?? trial.motionSeed) ? `<button class="text-link" data-replay="${index}">Replay</button>` : '<span class="caption">No seed recorded</span>'}</td></tr>`; }).join('')}</tbody></table></div></section>
+    <div class="dashboard-layout section-gap"><section class="panel"><div class="panel-title"><h2>Speed by valid round</h2><span>Green marks an all-correct round</span></div>${valid.length ? trialChart(valid) : '<p class="caption">No answered rounds available.</p>'}<div class="table-wrap"><table><thead><tr><th>Attempt</th><th>Speed</th><th>Hits</th><th>Outcome</th><th>Trajectory</th></tr></thead><tbody>${trials.map(trialRow).join('')}</tbody></table></div></section>
     <aside><section class="panel"><div class="panel-title"><h2>Session notes</h2></div><textarea id="session-note" class="note-input" maxlength="500" placeholder="Record your focus, surroundings or fatigue.">${escape(result.note || '')}</textarea><button class="button secondary wide section-gap" id="save-note">Save note</button></section>
-    <section class="panel section-gap"><div class="panel-title"><h2>Setup and scoring</h2></div><p class="caption">${result.settings.targets} targets · ${result.settings.trackingSeconds} s tracking · starting speed ${fixed(result.settings.speed)}</p><p class="caption">${geometry ? `Viewport ${geometry.width} × ${geometry.height} px` : 'Display dimensions unavailable for this earlier record'}<br>${result.calibration ? `Calibrated display · reported viewing distance ${result.calibration.viewingDistanceCm} cm` : 'Display calibration unavailable'}</p><p class="caption">${assessment ? `Reversals ${summary.reversalCount || 0} · boundary hits ${summary.boundaryHits ?? '—'}. The estimate uses the geometric mean of the final six reversal speeds when the round, boundary and quality rules are met.` : 'The practice index is the geometric mean of the speeds in the latter half of valid rounds. Interrupted rounds are excluded.'}</p><p class="caption">Protocol ${escape(result.protocolVersion || 'Legacy v1')}<br>Scoring ${escape(result.scoringVersion || 'Legacy practice index')}</p></section><button class="button ghost wide section-gap" data-action="dashboard">Back to overview</button></aside></div></section>`;
-  document.querySelector('#save-note').addEventListener('click', () => {
-    try { const next = freshData(); const existing = next.sessions.find(item => item.id === result.id); if (!existing) throw new Error('Save this session before adding a note.'); existing.note = document.querySelector('#session-note').value.trim(); persist(next); result.note = existing.note; toast('Note saved'); }
+    <section class="panel section-gap"><div class="panel-title"><h2>Setup and scoring</h2></div><p class="caption">${result.settings ? `${measurement(result.settings.targets)} targets · ${measurement(result.settings.trackingSeconds)} s tracking · starting speed ${fixed(result.settings.speed)}` : 'Training settings unavailable for this earlier record'}</p><p class="caption">${geometry ? `Viewport ${measurement(geometry.width)} × ${measurement(geometry.height)} px` : 'Display dimensions unavailable for this earlier record'}<br>${result.calibration ? `Calibrated display · reported viewing distance ${measurement(result.calibration.viewingDistanceCm)} cm` : 'Display calibration unavailable'}</p><p class="caption">${assessment ? `Reversals ${measurement(summary.reversalCount)} · boundary hits ${measurement(summary.boundaryHits)}. The estimate uses the geometric mean of the final six reversal speeds when the round, boundary and quality rules are met.` : 'The practice index is the geometric mean of the speeds in the latter half of valid rounds. Interrupted rounds are excluded.'}</p><p class="caption">Protocol ${escape(result.protocolVersion || 'Legacy v1')}<br>Scoring ${escape(result.scoringVersion || 'Legacy practice index')}</p></section><button class="button ghost wide section-gap" data-action="dashboard">Back to overview</button></aside></div></section>`;
+  document.querySelector('#save-note').addEventListener('click', async () => {
+    const original = { note: result.note ?? '' };
+    const note = document.querySelector('#session-note').value.trim();
+    try {
+      await persist(next => {
+        const existing = next.sessions.find(item => item.id === result.id);
+        if (!existing) throw new Error('Save this session before adding a note.');
+        existing.note = mergeEditedFields({ note: existing.note ?? '' }, original, { note }).note;
+      });
+      result.note = data.sessions.find(item => item.id === result.id).note;
+      toast('Note saved');
+    }
     catch (error) { toast(error.message); }
   });
-  document.querySelector('#retry-save')?.addEventListener('click', () => { try { saveRecord(result); result.persisted = true; unsavedRecords.delete(result.id); renderResult(); toast('Result saved'); } catch (error) { toast(error.message); } });
+  document.querySelector('#retry-save')?.addEventListener('click', async () => {
+    try {
+      await saveRecord(result);
+      result.persisted = true;
+      unsavedRecords.delete(result.id);
+      if (route === 'result' && savedResult === result) renderResult();
+      toast('Result saved');
+    } catch (error) { toast(error.message); }
+  });
   document.querySelector('#download-unsaved')?.addEventListener('click', () => downloadFile(JSON.stringify(result, null, 2), 'focus-lab-unsaved-' + result.id + '.json', 'application/json'));
-  document.querySelectorAll('[data-replay]').forEach(button => button.addEventListener('click', () => { replay?.close(); replay = openReplay(result.trials[Number(button.dataset.replay)], { toast }); }));
+  document.querySelectorAll('[data-replay]').forEach(button => button.addEventListener('click', () => { replay?.close(); replay = openReplay(trials[Number(button.dataset.replay)], { toast }); }));
   bindChart(main);
   revealResult();
 }
 function trialChart(trials) {
-  const high = Math.max(1, ...trials.map(item => item.speed));
+  const high = trials.reduce((maximum, trial) => Number.isFinite(trial.speed) ? Math.max(maximum, trial.speed) : maximum, 1);
   return `<div class="trial-bars">${trials.map((item, index) => {
     const tip = `Valid round ${index + 1} · speed ${fixed(item.speed)} · ${item.correct ? 'all correct' : 'missed'}`;
-    return `<div class="chart-point" tabindex="0" role="button" data-tip="${escape(tip)}"><div style="height:${Math.max(4, item.speed / high * 85)}px;background:${item.correct ? '#8bcbb0' : '#9a7a9f'}"></div><span>${index + 1}</span></div>`;
+    const height = Number.isFinite(item.speed) ? Math.max(4, item.speed / high * 85) : 0;
+    return `<div class="chart-point" tabindex="0" role="button" data-tip="${escape(tip)}"><div style="height:${height}px;background:${item.correct ? '#8bcbb0' : '#9a7a9f'}"></div><span>${index + 1}</span></div>`;
   }).join('')}</div><p class="chart-readout" aria-live="polite"></p>`;
+}
+function trialRow(trial, index) {
+  if (!trial || typeof trial !== 'object' || Array.isArray(trial)) {
+    return `<tr><td>${index + 1}</td><td colspan="4">Round details unavailable</td></tr>`;
+  }
+  const answered = trialStatus(trial) === 'valid';
+  const reason = typeof trial.invalidReason === 'string' && trial.invalidReason
+    ? trial.invalidReason : typeof trial.status === 'string' ? trial.status : '';
+  const reasonText = Object.hasOwn(REASONS, reason) ? REASONS[reason] : reason || 'No valid response';
+  const outcome = answered ? (trial.correct ? 'All correct' : 'Missed targets')
+    : `<span class="status-pill partial">Excluded / unanswered</span><div class="caption">${escape(reasonText)}</div>`;
+  const hits = answered ? `${measurement(trial.hits)} / ${measurement(trial.targetCount)}` : '—';
+  const trajectory = Number.isSafeInteger(trial.seed ?? trial.motionSeed)
+    ? `<button class="text-link" data-replay="${index}">Replay</button>` : '<span class="caption">No seed recorded</span>';
+  return `<tr><td>${index + 1}</td><td>${fixed(trial.speed)}</td><td>${hits}</td><td>${outcome}</td><td>${trajectory}</td></tr>`;
 }
 function renderPlan() {
   const plan=getPlan(data);
@@ -237,8 +323,16 @@ function renderPlan() {
     <section class="panel"><div class="panel-title"><h2>My schedule</h2><span>Suggested days: Monday, Wednesday and Friday</span></div><div class="settings-panel" style="display:grid;grid-template-columns:1fr 1fr auto;gap:20px;align-items:end"><div class="setting-field"><label for="plan-start">Start date</label><input id="plan-start" type="date" value="${escape(data.plan.startDate)}"></div><div class="setting-field"><label for="weekly-goal">Standard sessions per week</label><select id="weekly-goal">${[2,3,4,6,8,10].map(value=>`<option value="${value}" ${value===data.plan.weeklyGoal?'selected':''}>${value} sessions</option>`).join('')}</select></div><button class="button" id="save-plan" style="margin-bottom:16px">Save plan</button></div></section>
     <div class="plan-phases">${[{title:'Build a foundation',days:'Days 1–30',body:'Practice identifying and tracking targets while seated. Keep the screen and viewing distance consistent.'},{title:'Steady tracking',days:'Days 31–60',body:'Continue seated practice. Standing on both feet is an optional task when comfortable.'},{title:'Keep a steady pace',days:'Days 61–90',body:'Choose a sustainable pace. The playbook’s optional balance tasks are intended for use with appropriate guidance.'}].map((item,index)=>`<section class="phase-card ${index===plan.phase.index-1?'active':''}"><span>${item.days}</span><h3>${item.title}</h3><p>${item.body}</p></section>`).join('')}</div>
     <div class="panel-title"><h2>13-week progress</h2><span>Completed standard sessions count automatically</span></div><div class="week-grid">${plan.weeks.map(week=>`<div class="plan-week ${week.index===plan.week?'current':''}"><h3>Week ${week.index}</h3><p>${week.start.slice(5)} to ${week.end.slice(5)}</p><strong>${week.completed}<small style="font-size:12px;color:var(--muted)"> / ${data.plan.weeklyGoal} sessions</small></strong></div>`).join('')}</div><div class="notice">Review comparable results and session notes on days 30, 60 and 90. Adjust the schedule as needed. Seated practice is the default throughout.</div>`;
-  document.querySelector('#save-plan').addEventListener('click',()=>{
-    try{const start=document.querySelector('#plan-start').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||dateKey(new Date(start+'T12:00:00'))!==start)throw new Error('Choose a valid start date.');const next=freshData();next.plan={startDate:start,weeklyGoal:Number(document.querySelector('#weekly-goal').value)};persist(next);renderPlan();toast('Plan saved');}catch(error){toast(error.message);}
+  const original = { ...data.plan };
+  document.querySelector('#save-plan').addEventListener('click', async () => {
+    try {
+      const start = document.querySelector('#plan-start').value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || dateKey(new Date(start + 'T12:00:00')) !== start) throw new Error('Choose a valid start date.');
+      const edited = { startDate: start, weeklyGoal: Number(document.querySelector('#weekly-goal').value) };
+      await persist(next => { next.plan = mergeEditedFields(next.plan, original, edited); });
+      if (route === 'plan') renderPlan();
+      toast('Plan saved');
+    } catch (error) { toast(error.message); }
   });
 }
 function renderGuide() {
@@ -269,25 +363,39 @@ function downloadFile(content, name, type) {
   const link = document.createElement('a'); link.href = url; link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function exportData() {
+async function exportData() {
   try {
+    // A finished session is already available for download while queued to save.
+    if (writer.pending && !unsavedRecords.size) await writer.idle();
     let stored;
-    if (storageError) stored = localStorage.getItem('focus-tracker.v1');
-    else {
-      const backup = freshData();
-      for (const record of unsavedRecords.values()) {
-        const index = backup.sessions.findIndex(item => item.id === record.id);
-        if (index < 0) backup.sessions.push(record); else backup.sessions[index] = record;
+    let backup;
+    let message = 'Backup exported';
+    try {
+      stored = localStorage.getItem(STORAGE_KEY);
+      backup = loadData({ getItem: () => stored });
+    } catch (error) {
+      if (typeof stored === 'string' && !unsavedRecords.size) {
+        downloadFile(stored, 'focus-lab-original-' + dateKey() + '.txt', 'text/plain;charset=utf-8');
+        toast('Original browser data exported for recovery.');
+        return;
       }
-      stored = JSON.stringify(backup, null, 2);
+      if (storageError && !unsavedRecords.size) throw error;
+      backup = { ...data, sessions: [...data.sessions] };
+      if (typeof stored === 'string') backup.originalStorageText = stored;
+      message = typeof stored === 'string' ? 'Recovery backup includes the original browser data' : 'In-memory backup exported. Browser storage is unavailable';
     }
-    downloadFile(stored || '{}', 'focus-lab-' + dateKey() + '.json', 'application/json');
-    toast('Backup exported' + (unsavedRecords.size ? ', including complete records awaiting local storage.' : ''));
+    for (const record of unsavedRecords.values()) {
+      const index = backup.sessions.findIndex(item => item.id === record.id);
+      if (index < 0) backup.sessions.push(record); else backup.sessions[index] = record;
+    }
+    downloadFile(JSON.stringify(backup, null, 2), 'focus-lab-' + dateKey() + '.json', 'application/json');
+    toast(message + (unsavedRecords.size ? '. Includes sessions awaiting local storage.' : '.'));
   }
   catch (error) { toast('Export failed. ' + error.message); }
 }
-function downloadResearch(kind) {
+async function downloadResearch(kind) {
   try {
+    if (writer.pending) await writer.idle();
     const records = freshData().sessions;
     const content = kind === 'trials' ? exportTrialTSV(records) : kind === 'events' ? exportEventTSV(records) : exportDataDictionary();
     downloadFile(typeof content === 'string' ? content : JSON.stringify(content, null, 2), 'focus-lab-' + dateKey() + '-' + kind + (kind === 'dictionary' ? '.json' : '.tsv'), kind === 'dictionary' ? 'application/json' : 'text/tab-separated-values;charset=utf-8');
@@ -353,6 +461,11 @@ function loadMotion() {
 function navigate(next) {
   if (!next) next = 'home';
   else if (!Object.hasOwn(routeKeys, next)) next = 'dashboard';
+  if (finalSavePending) {
+    if (next !== route) leavingFor = next;
+    history.replaceState(null, '', '#' + route);
+    return;
+  }
   if (trainingView?.active && next !== route) { history.replaceState(null, '', '#' + route); askLeave(next); return; }
   stopPageMotion();
   destroyTour();
@@ -400,7 +513,7 @@ document.addEventListener('click', event => {
     else if (name === 'export-events') downloadResearch('events');
     else if (name === 'export-dictionary') downloadResearch('dictionary');
     else if (['train', 'quick', 'assess'].includes(name)) {
-      if (!trainingView?.active) {
+      if (!finalSavePending && !trainingView?.active) {
         navigate('training');
         trainingView.$('#training-mode').value = name === 'assess' ? 'assessment' : 'practice';
         trainingView.modeChanged();
@@ -417,9 +530,14 @@ document.querySelector('#help-button').addEventListener('click', () => navigate(
 document.querySelector('#cancel-leave').addEventListener('click', () => { document.querySelector('#confirm-dialog').close(); leavingFor = null; trainingView?.resume(); restoreFocus(); });
 document.querySelector('#confirm-leave').addEventListener('click', stopSessionAndLeave);
 document.querySelector('#confirm-dialog').addEventListener('cancel', () => { leavingFor = null; trainingView?.resume(); restoreFocus(); });
-window.addEventListener('beforeunload', event => { if (trainingView?.active || unsavedRecords.size) { event.preventDefault(); event.returnValue = ''; } });
+window.addEventListener('beforeunload', event => { if (trainingView?.active || writer.pending || unsavedRecords.size) { event.preventDefault(); event.returnValue = ''; } });
 window.addEventListener('hashchange', () => { const next = location.hash.slice(1) || 'home'; if (next !== route) navigate(next); });
-window.addEventListener('storage', event => { if (event.key === 'focus-tracker.v1' && !trainingView?.active) { try { data = loadData(); navigate(route); } catch (error) { toast(error.message); } } });
+window.addEventListener('storage', event => {
+  if (event.key !== STORAGE_KEY && event.key !== null) return;
+  // Form drafts and a live training view belong to this tab. Read-only views
+  // may refresh immediately and all other routes reload data on entry.
+  if (route === 'dashboard' || route === 'history') navigate(route);
+});
 document.addEventListener('keydown', event => trainingView?.keydown(event));
 document.querySelector('#date-label').textContent = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', weekday: 'long' });
 applyStatic();

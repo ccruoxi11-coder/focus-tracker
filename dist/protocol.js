@@ -128,7 +128,7 @@ function declaredValid(trial) {
   return !explicitlyInvalid(trial) && !pendingTrial(trial);
 }
 
-function trialStatus(trial) {
+export function trialStatus(trial) {
   if (explicitlyInvalid(trial)) return 'invalid';
   if (pendingTrial(trial)) return 'pending';
   return typeof trial.correct === 'boolean' ? 'valid' : 'invalid';
@@ -250,8 +250,9 @@ function cell(value) {
   if (typeof value !== 'string') return String(value);
   // Keep one physical TSV line per event. Preserve control characters as
   // visible escapes, and stop spreadsheet programs interpreting text formulas.
-  if (/^[\s\uFEFF]*[=+@-]/.test(value) || /^[\s\uFEFF]*"/.test(value)) value = "'" + value;
-  return value.replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+  if (/^[\s\u0000-\u001f\u007f-\u009f]*[=+@"-]/u.test(value)) value = "'" + value;
+  return value.replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\r/g, '\\r').replace(/\n/g, '\\n')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
 }
 
 function table(headers, rows) {
@@ -441,7 +442,7 @@ export function exportDataDictionary() {
     BIDSCompliance: false,
     Description: 'Analysis tables inspired by BIDS event fields. These exports alone are not a validated complete BIDS dataset.',
     MissingValue: 'n/a',
-    Escaping: 'Tabs, CR, LF and backslashes inside text are represented as visible backslash escapes. Text beginning with a spreadsheet formula marker or quote is prefixed with an apostrophe; cells use literal tab separation, not quoted CSV fields.',
+    Escaping: 'Tabs, CR, LF and backslashes are represented as visible backslash escapes. Other control characters and Unicode line separators use four-digit Unicode escapes. Text beginning with a spreadsheet formula marker or quote after optional whitespace or control characters is prefixed with an apostrophe. Cells use literal tab separation.',
     CandidateAssessment: '30 valid trials and 8 reversals minimum, 60 valid trials maximum, at most 3 boundary hits for a reported estimate; last 6 reversals geometric mean. Reliability and validity still require evaluation.',
     fields
   }, null, 2) + '\n';

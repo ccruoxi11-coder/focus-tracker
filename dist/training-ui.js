@@ -1,7 +1,7 @@
 import { TrackingEngine } from './engine.js?v=10';
-import { SessionRunner, REASONS } from './session.js?v=10';
-import { makeId, normalizeSettings } from './model.js?v=10';
-import { makeProtocol } from './protocol.js?v=10';
+import { SessionRunner, REASONS } from './session.js?v=12';
+import { makeId, normalizeSettings } from './model.js?v=12';
+import { makeProtocol } from './protocol.js?v=12';
 import { summarizeFrames } from './presentation.js?v=10';
 import { startTour, destroyTour } from './tour.js?v=10';
 
@@ -151,13 +151,14 @@ export class TrainingView {
       : calibration ? 'Screen or zoom changed. Calibrate again.' : 'No calibration yet. Practice can start now. A controlled session requires calibration.';
   }
 
-  saveCalibration() {
+  async saveCalibration() {
     try {
       const referencePx = Number(this.$('#reference-px').value);
       const distance = Number(this.$('#viewing-distance').value);
       if (!Number.isFinite(distance) || distance < 20 || distance > 150) throw new Error('Enter a viewing distance between 20 and 150 cm.');
       const calibration = { id: makeId(), createdAt: new Date().toISOString(), method: 'physical-card-and-reported-distance', referenceMm: 53.98, referencePx, pxPerMm: referencePx / 53.98, viewingDistanceCm: distance, screenProfile: screenProfile() };
-      this.onSavePreferences({ calibration });
+      await this.onSavePreferences({ calibration });
+      if (this.destroyed) return;
       this.data.calibration = calibration;
       this.$('#distance-confirm').checked = false;
       this.$('#calibration-dialog').close();
@@ -170,8 +171,8 @@ export class TrainingView {
     return normalizeSettings(Object.fromEntries(['targets', 'trials', 'speed', 'trackingSeconds'].map(key => [key, Number(this.$('#' + key).value)])));
   }
 
-  savePreferences() {
-    try { const settings = this.settings(); this.onSavePreferences({ settings, trainingMode: this.mode }); this.data.settings = settings; this.toast('Practice settings saved'); }
+  async savePreferences() {
+    try { const settings = this.settings(); await this.onSavePreferences({ settings, trainingMode: this.mode }); this.data.settings = settings; this.toast('Practice settings saved'); }
     catch (error) { this.toast(error.message); }
   }
 
@@ -206,13 +207,16 @@ export class TrainingView {
       if (assessment && !sameScreen(this.data.calibration)) throw new Error('Calibrate this display before starting.');
       if (assessment && !this.$('#distance-confirm').checked) throw new Error('Confirm that your posture and viewing distance match your calibration.');
       const settings = assessment ? this.data.settings : this.settings();
-      this.onSavePreferences({ trainingMode: this.mode, ...(assessment ? {} : { settings }) });
-      if (!assessment) this.data.settings = settings;
       this.starting = true;
       this.container.querySelectorAll('.settings-panel input,.settings-panel select,.settings-panel button,#training-mode').forEach(element => { element.disabled = true; });
       this.$('#start-button').disabled = true;
       this.$('#start-button').setAttribute('aria-busy', 'true');
+      this.$('#start-button').textContent = 'Preparing session…';
       this.$('#demo-button').disabled = true;
+      try { await this.onSavePreferences({ trainingMode: this.mode, ...(assessment ? {} : { settings }) }); }
+      catch (error) { this.toast('Setup was not saved. ' + error.message); }
+      if (this.destroyed) return;
+      if (!assessment) this.data.settings = settings;
       this.$('#start-button').textContent = 'Checking the display…';
       if (matchMedia('(max-width: 760px)').matches) this.$('#arena-card').scrollIntoView({ block: 'start', behavior: 'instant' });
       const preflight = await this.preflight();
@@ -264,11 +268,13 @@ export class TrainingView {
     finally { this.starting = false; if (!this.active) this.$('#start-button')?.removeAttribute('aria-busy'); }
   }
 
-  saveCheckpoint(record) {
+  async saveCheckpoint(record) {
     try {
-      this.onCheckpoint(record);
+      await this.onCheckpoint(record);
+      if (this.destroyed || this.runner?.finished) return;
       this.$('#training-save-status').textContent = 'This round is saved in the current browser.';
     } catch (error) {
+      if (this.destroyed || this.runner?.finished) return;
       const message = 'Progress could not be saved. ' + error.message;
       if (this.$('#training-save-status').textContent !== message) this.toast(message);
       this.$('#training-save-status').textContent = message;

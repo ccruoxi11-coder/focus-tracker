@@ -13,9 +13,21 @@ const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
 const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('focus-tracker.v1')));
-async function active() { const data = await saved(); return data.sessions.find(item => item.id === data.activeSession?.id); }
-async function answer(correct) {
-  const trial = (await active()).trials.at(-1);
+async function active(attemptCount) {
+  const snapshot = await page.waitForFunction(count => {
+    const data = JSON.parse(localStorage.getItem('focus-tracker.v1'));
+    const record = data?.sessions.find(item => item.id === data.activeSession?.id);
+    return record?.trials.length === count && record;
+  }, attemptCount);
+  return snapshot.jsonValue();
+}
+async function startSession() {
+  await page.locator('#start-button').click();
+  await page.locator('#start-button').filter({ hasText: 'Checking the display' }).waitFor();
+  await page.clock.runFor(600);
+}
+async function answer(correct, attemptCount) {
+  const trial = (await active(attemptCount)).trials.at(-1);
   const ids = trial.targets.slice();
   if (!correct) ids[0] = Array.from({ length: 8 }, (_, id) => id).find(id => !ids.includes(id));
   for (const id of ids) await page.locator(`#main-content [data-ball="${id}"]`).click();
@@ -37,15 +49,14 @@ try {
   await page.locator('#targets').selectOption('2');
   await page.locator('#trackingSeconds').selectOption('5');
   await page.screenshot({ path: fileURLToPath(new URL('v2-practice.png', output)), fullPage: true });
-  await page.locator('#start-button').click();
-  await page.clock.runFor(600);
+  await startSession();
   assert.match(await page.locator('#phase-label').textContent(), /Remember 2/);
-  const oldSeed = (await active()).trials[0].seed;
+  const oldSeed = (await active(1)).trials[0].seed;
   await page.locator('#pause-button').click();
   await page.clock.runFor(15000);
   assert.match(await page.locator('#phase-label').textContent(), /Paused/);
   await page.locator('#resume-button').click();
-  const resumed = await active();
+  const resumed = await active(2);
   assert.equal(resumed.trials[0].valid, false);
   assert.notEqual(resumed.trials.at(-1).seed, oldSeed);
   assert.equal(resumed.trials.at(-1).speed, resumed.trials[0].speed);
@@ -54,7 +65,7 @@ try {
     assert.match(await page.locator('#phase-label').textContent(), /Select the original/);
     assert.equal(await page.locator('#main-content [data-label-ball]').count(), 8);
     if (trial === 0) await page.screenshot({ path: fileURLToPath(new URL('v2-recall.png', output)), fullPage: true });
-    await answer(trial % 2 === 0);
+    await answer(trial % 2 === 0, trial + 2);
     await page.clock.runFor(1600);
   }
   await page.getByRole('heading', { name: 'Practice session complete.' }).waitFor();
@@ -83,12 +94,11 @@ try {
   await page.locator('#distance-confirm').check();
   assert.equal(await page.locator('#targets').isDisabled(), true);
   await page.screenshot({ path: fileURLToPath(new URL('v2-assessment-ready.png', output)), fullPage: true });
-  await page.locator('#start-button').click();
-  await page.clock.runFor(600);
+  await startSession();
   for (let trial = 0; trial < 30; trial++) {
     await page.clock.runFor(10200);
     assert.match(await page.locator('#phase-label').textContent(), /Select the original/);
-    await answer(trial % 2 === 0);
+    await answer(trial % 2 === 0, trial + 1);
     await page.clock.runFor(1600);
     if ((trial + 1) % 5 === 0) console.log(`assessment ${trial + 1}/30 valid rounds`);
   }

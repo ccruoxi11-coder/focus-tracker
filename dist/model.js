@@ -1,3 +1,5 @@
+import { trialStatus } from './protocol.js?v=12';
+
 export const STORAGE_KEY = 'focus-tracker.v1';
 
 const DEFAULT_SETTINGS = Object.freeze({ targets: 4, trials: 20, speed: 0.8, trackingSeconds: 8 });
@@ -90,7 +92,7 @@ export function loadData(storage = globalThis.localStorage) {
   let saved;
   try { saved = storage.getItem(STORAGE_KEY); }
   catch (error) { throw new Error('Cannot read local records. Check your browser storage permissions.'); }
-  if (saved === null || saved === undefined || saved === '') return defaultData();
+  if (saved === null || saved === undefined) return defaultData();
   let value;
   try { value = JSON.parse(saved); }
   catch (error) { throw new Error('Cannot read local records. Please preserve the original records and check your backup.'); }
@@ -148,13 +150,14 @@ export function adjustSpeed(current, correct, trialIndex) {
 
 export function summarizeSession(trials) {
   if (!Array.isArray(trials)) throw new Error('Invalid trial record.');
-  const explicitlyInvalid = trial => trial.valid === false || trial.status === 'invalid'
-    || (typeof trial.invalidReason === 'string' ? trial.invalidReason.trim().length > 0 : !!trial.invalidReason);
-  const validTrials = trials.filter(trial => {
+  const validTrials = [];
+  let invalidTrials = 0;
+  for (const trial of trials) {
     if (!trial || typeof trial !== 'object' || Array.isArray(trial)) throw new Error('Invalid trial record.');
-    return !explicitlyInvalid(trial) && typeof trial.correct === 'boolean';
-  });
-  const invalidTrials = trials.filter(explicitlyInvalid).length;
+    const status = trialStatus(trial);
+    if (status === 'valid') validTrials.push(trial);
+    else if (status === 'invalid') invalidTrials++;
+  }
   const counts = { rawTrials: trials.length, invalidTrials, pendingTrials: trials.length - invalidTrials - validTrials.length };
   if (!validTrials.length) {
     return { score: null, accuracy: 0, totalTrials: 0, correctTrials: 0, peakSpeed: null, totalHits: 0, totalTargets: 0, hitRate: 0, ...counts };
@@ -198,7 +201,14 @@ export function sessionSummary(session) {
   // A threshold estimate and a practice speed average are different measures.
   // In particular, a deliberately unreported assessment threshold stays null.
   if (session.mode === 'assessment') {
-    return validSavedSummary(session.summary) ? copy(session.summary) : null;
+    if (!validSavedSummary(session.summary)) return null;
+    const summary = copy(session.summary);
+    if (summary.stable === false || session.quality?.comparable === false || session.completed === false) {
+      summary.stable = false;
+      summary.score = null;
+      summary.speedEstimate = null;
+    }
+    return summary;
   }
   // Keep previously saved v1 results exactly as recorded. Derive the original
   // index only for legacy records that never contained a usable summary.

@@ -73,6 +73,9 @@ test('legacy records gain defaults while original results are preserved without 
 });
 
 test('malformed storage is surfaced and never reset or overwritten', () => {
+  const truncated = memoryStorage('');
+  assert.throws(() => loadData(truncated), /preserve the original records/i);
+  assert.equal(truncated.writes, 0);
   const bad = memoryStorage('{not valid');
   assert.throws(() => loadData(bad), /preserve the original records/i);
   assert.equal(bad.writes, 0);
@@ -299,6 +302,21 @@ test('a newly started pending attempt is distinct from an explicitly invalid att
   assert.equal(result.hitRate, 100);
 });
 
+test('practice history uses the same exclusions as the exported rounds', () => {
+  const answered = { speed: 1, correct: true, hits: 4, targetCount: 4 };
+  const result = summarizeSession([
+    answered,
+    { ...answered, speed: 2, invalid: true },
+    { ...answered, speed: 2, quality: { valid: false } },
+    { ...answered, speed: 3, valid: null },
+    { ...answered, speed: 3, status: 'pending' }
+  ]);
+  assert.equal(result.totalTrials, 1);
+  assert.equal(result.invalidTrials, 2);
+  assert.equal(result.pendingTrials, 2);
+  assert.equal(result.score, 1);
+});
+
 test('an assessment null threshold is authoritative and never falls back to a practice index', () => {
   const record = versionedSession({
     mode: 'assessment',
@@ -324,6 +342,18 @@ test('an assessment null threshold is authoritative and never falls back to a pr
   summary.score = 99;
   assert.equal(estimated.summary.score, 1.731);
   assert.equal(getStats({ ...data, sessions: [estimated] }, { comparisonKey: record.comparisonKey }).lastScore, 1.731);
+  for (const disqualified of [
+    { ...estimated, summary: { ...estimated.summary, stable: false } },
+    { ...estimated, quality: { comparable: false } },
+    { ...estimated, completed: false }
+  ]) {
+    const displayed = sessionSummary(disqualified);
+    assert.equal(displayed.score, null);
+    assert.equal(displayed.speedEstimate, null);
+    assert.equal(displayed.stable, false);
+    assert.equal(getStats({ ...data, sessions: [disqualified] }, { comparisonKey: record.comparisonKey }).lastScore, null);
+    assert.equal(disqualified.summary.score, 1.731, 'the original backup retains the saved value');
+  }
   for (const invalid of [undefined, { score: -1, totalTrials: 20 }, { score: 0.8, totalTrials: 2.5 }, { totalTrials: 20 }]) {
     assert.equal(sessionSummary({ ...record, summary: invalid }), null);
   }
