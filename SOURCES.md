@@ -62,17 +62,15 @@ webcrack 的 [README](https://github.com/j4k0xb/webcrack/blob/163192db78d1953991
 
 ## 首页展品与媒体
 
-网页中的[展品来源与署名](dist/sources.html)可随首页语言显示。原始文件、版本、许可和各项转换分别记录于[脑模型清单](dist/media/cortex-source.json)与[神经元清单](dist/media/neuron-source.json)。
+网页中的[展品来源与署名](dist/sources.html)可随首页语言显示。神经元重建的原始文件、版本、许可和各项转换记录于[神经元清单](dist/media/neuron-source.json)。
 
 | 展品 | 引用与许可 | 展示加工 |
 | --- | --- | --- |
-| 成人脑皮层 | Kristen Browne、Heidi Schlehlein（2023），HuBMAP，女性脑参考模型 v1.3，[原始发布](https://doi.org/10.48539/HBM425.NDKM.969)、[NIH 3D 3DPX-020959 v1.01](https://3d.nih.gov/entries/20959?version=1.01)。模型使用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。解剖来源见 [Ding 等，2016](https://doi.org/10.1002/cne.24080) | 选取双侧皮层与部分小脑、脑干，逐分区减面，统一居中缩放，再计算法线与几何遮蔽。导出单网格 GLB，36,812 个三角面，无纹理。线框与采样点用于说明几何表面。 |
+| 神经纤维 | Focus Lab 原创概念作品。纤维束走向的科学背景见 [Human Connectome Project 的扩散纤维追踪介绍](https://www.humanconnectome.org/study/hcp-young-adult/project-protocol/diffusion-tractography) | 路径由程序曲线生成。配色、光照和滚动视角用于呈现线束的空间关系。 |
 | 海马 CA1 锥体神经元 | Amaral 馆藏，雌性 Sprague-Dawley 大鼠，c91662，[NeuroMorpho.Org NMO_00227](https://neuromorpho.org/neuron_info.jsp?neuron_name=c91662)。[原论文 Ishizuka、Cowan、Amaral，1995](https://doi.org/10.1002/cne.903620103)。平台 RRID:SCR_002145，[Tecuatl 等，2024](https://doi.org/10.1096/fba.2024-00048)。按[平台使用条款](https://neuromorpho.org/useterm.jsp)署名，采用 CC BY 4.0 | 标准化 SWC 来自 6.1 版修订记录。保留 1,510 个采样点的坐标、半径、类型及连接关系，转换为 JSON。线宽与分支显现是展陈效果；原始重建包含胞体、树突和部分轴突。 |
 | 八球视觉追踪 | Focus Lab 原创场景 | 粒子汇成八球后演示识别、追踪与回忆。演示独立于训练会话及计分。 |
 
-[Allen Human Reference Atlas–3D 2020 v1.0.0 的官方说明](https://download.alleninstitute.org/informatics-archive/allen_human_reference_atlas_3d_2020/version_1/README.pdf)用于解释脑分区来源。展品分发 HuBMAP v1.3 模型的派生网格，未分发另行授权的 MRI 底图。
-
-网页运行时使用 [Three.js r182](https://github.com/mrdoob/three.js/tree/r182) 绘制展品和 [Motion](https://github.com/motiondivision/motion) 联动滚动，随附 MIT 许可。离线简化使用 NumPy 和 fast-simplification。神经元由准备脚本读取官方 API 与 SWC 转换。BrainGlobe 的 [morphapi](https://github.com/brainglobe/morphapi) 和 [brainrender](https://github.com/brainglobe/brainrender) 实际用于离线读取细胞和渲染[单细胞正视对照图](dist/media/neuron-reference.webp)，版本分别为 0.3.4 和 2.2.4。当前海报和影片由 `scripts/render-home-media.mjs` 直接从首页场景生成，[媒体清单](dist/media/manifest.json)列出导出文件和视频参数。
+网页运行时使用 [Three.js r182](https://github.com/mrdoob/three.js/tree/r182) 绘制展品和 [Motion](https://github.com/motiondivision/motion) 联动滚动，随附 MIT 许可。神经元由准备脚本读取官方 API 与 SWC 转换。BrainGlobe 的 [morphapi](https://github.com/brainglobe/morphapi) 和 [brainrender](https://github.com/brainglobe/brainrender) 实际用于离线读取细胞和渲染[单细胞正视对照图](dist/media/neuron-reference.webp)，版本分别为 0.3.4 和 2.2.4。当前海报和影片由 `scripts/render-home-media.mjs` 直接从首页场景生成，[媒体清单](dist/media/manifest.json)列出导出文件和视频参数。
 
 ## 用户提供的 90 天手册
 

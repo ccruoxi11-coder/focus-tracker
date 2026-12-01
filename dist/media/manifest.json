@@ -1,9 +1,9 @@
 {
-  "source": "FocusLab exhibition based on credited reconstructions. Dots, wireframe, instrument lighting and the eight-sphere task are presentational.",
+  "source": "The neural-fiber composition and the eight-sphere task are original FocusLab illustrations. The single-cell scene depicts the credited NeuroMorpho.Org reconstruction NMO_00227.",
   "scene": "../film-scene.js",
   "attribution": "See SOURCES.md and the material credits linked from the homepage for anatomy source identifiers, authors, modifications and licenses.",
   "video": {
-    "duration": 12.001867,
+    "duration": 12.0035,
     "width": 960,
     "height": 720,
     "mime": "video/mp4",
@@ -16,8 +16,8 @@
   },
   "files": [
     {
-      "file": "focus-cortex.webp",
-      "bytes": 42922
+      "file": "focus-fibers.webp",
+      "bytes": 119930
     },
     {
       "file": "focus-neuron.webp",
@@ -25,19 +25,19 @@
     },
     {
       "file": "focus-tracking.webp",
-      "bytes": 26750
+      "bytes": 26702
     },
     {
       "file": "focus-demo.mp4",
-      "bytes": 2160756
+      "bytes": 2473659
     },
     {
       "file": "focus-demo.zh.vtt",
-      "bytes": 371
+      "bytes": 383
     },
     {
       "file": "focus-demo.en.vtt",
-      "bytes": 371
+      "bytes": 392
     }
   ]
 }

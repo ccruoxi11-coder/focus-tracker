@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import { cortex, neuron } from './anatomy-scene.js';
+import { fibers, neuron } from './anatomy-scene.js?v=6';
 import { createTrackingScene } from './tracking-scene.js';
 
 export function createFilmScene(canvas, { capture = false } = {}) {
@@ -12,11 +12,11 @@ export function createFilmScene(canvas, { capture = false } = {}) {
   let width = 1, height = 1, disposed = false;
 
   async function build(index, signal) {
+    if (index === 0) return fibers(renderer);
     if (index === 2) return createTrackingScene(renderer);
-    const file = index === 0 ? 'cortex.glb' : 'neuron.json';
-    const response = await fetch(new URL('./media/' + file, import.meta.url), { signal });
+    const response = await fetch(new URL('./media/neuron.json', import.meta.url), { signal });
     if (!response.ok) throw new Error('Unavailable specimen: ' + response.status);
-    return index === 0 ? cortex(await response.arrayBuffer(), renderer) : neuron(await response.json(), renderer);
+    return neuron(await response.json(), renderer);
   }
   function prepare(index, signal) {
     if (disposed) return Promise.reject(new Error('Exhibit closed'));

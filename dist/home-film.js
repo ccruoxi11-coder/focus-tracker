@@ -2,15 +2,15 @@ import { getLocale, onLocale } from './i18n.js?v=1';
 
 const clamp = value => Math.max(0, Math.min(1, value));
 const stops = [.06, .55, .774];
-const posters = ['focus-cortex', 'focus-neuron', 'focus-tracking'];
+const posters = ['focus-fibers', 'focus-neuron', 'focus-tracking'];
 const copy = {
   zh: [
-    ['从看见结构，\n到练习专注。', '记住目标，跟随移动，停下后再找回来。', '成人脑皮层 · 三分之四视图', 'Human Reference Atlas · v1.3'],
+    ['从看见结构，\n到练习专注。', '记住目标，跟随移动，停下后再找回来。', '神经纤维 · 走向示意', 'FocusLab · 原创视觉'],
     ['沿着分支，\n看一个神经元。', '蓝色为树突，赭色为部分重建的轴突。滑动可逐段查看。', '大鼠海马 CA1 · 锥体细胞', 'NeuroMorpho.Org · NMO_00227'],
     ['跟住它们，\n再找回来。', '记住八个球中亮起的三个。颜色褪去后，继续跟随它们。', '八球 · 三个目标', 'FocusLab · 任务演示']
   ],
   en: [
-    ['From structure\nto focus.', 'Remember the targets, follow them, then find them when they stop.', 'Adult cortex · three-quarter view', 'Human Reference Atlas · v1.3'],
+    ['From structure\nto focus.', 'Remember the targets, follow them, then find them when they stop.', 'Neural fibers · path study', 'FocusLab · original artwork'],
     ['Trace a single\nneuron.', 'Dendrites appear in blue and the partially traced axon in ochre. Scroll to explore.', 'Rat hippocampus · CA1 pyramidal cell', 'NeuroMorpho.Org · NMO_00227'],
     ['Follow them.\nFind them again.', 'Remember the three highlighted spheres. Keep following as their colors fade.', 'Eight spheres · three targets', 'FocusLab · task preview']
   ]
@@ -78,7 +78,7 @@ export function createHomeFilm(root, { loadMotion }) {
       root.querySelector('#film-description').textContent = strings[1];
       root.querySelector('#specimen-name').textContent = strings[2];
       root.querySelector('#specimen-credit').textContent = strings[3];
-      root.querySelector('#specimen-credit').hash = ['cortex', 'neuron', 'tracking'][step];
+      root.querySelector('#specimen-credit').hash = ['fibers', 'neuron', 'tracking'][step];
       root.querySelector('.film-frame').textContent = '0' + (step + 1) + ' / 03';
       const image = './media/' + posters[step] + '.webp';
       if (poster.getAttribute('src') !== image) poster.src = image;
@@ -132,7 +132,7 @@ export function createHomeFilm(root, { loadMotion }) {
         cancelScroll = motion.scroll(value => render(value), { target: root, offset: [`start ${header}px`, 'end end'] });
       }).catch(() => { if (generation === token) root.classList.add('film-static'); });
       try {
-        const module = await import('./film-scene.js?v=5');
+        const module = await import('./film-scene.js?v=6');
         if (!active || generation !== token) return;
         scene = module.createFilmScene(canvas);
         resize();

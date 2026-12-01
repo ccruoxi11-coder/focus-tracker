@@ -1,5 +1,4 @@
 import * as T from './vendor/three.module.js';
-import { GLTFLoader } from './vendor/GLTFLoader.js';
 
 const ease = (p, a, b) => T.MathUtils.smoothstep(p, a, b);
 
@@ -41,37 +40,77 @@ function specimen(object, frame, animate, renderer) {
   };
 }
 
-export async function cortex(buffer, renderer) {
-  const { scene: organ } = await new GLTFLoader().parseAsync(buffer, '');
+// These original curves describe the visual idea of bundled fibres. They are
+// independent of the traced cell below and do not encode a patient's anatomy.
+export function fibers(renderer) {
   const rig = new T.Group();
-  rig.add(organ);
-  const ceramic = new T.MeshStandardMaterial({ color: '#a2b8bf', roughness: .85, vertexColors: true });
-  const wire = new T.MeshBasicMaterial({ color: '#3f7283', wireframe: true, transparent: true, opacity: 0, depthWrite: false });
-  const ink = new T.PointsMaterial({ color: '#0d576e', size: .013, transparent: true, opacity: 0, depthWrite: false });
-  const surfaces = [];
-  organ.traverse(child => { if (child.isMesh) surfaces.push(child); });
-  if (!surfaces.length) throw new Error('Empty cortex model');
-  for (const surface of surfaces) {
-    surface.material.dispose();
-    surface.material = ceramic;
-    ceramic.polygonOffset = true;
-    ceramic.polygonOffsetFactor = 1;
-    ceramic.polygonOffsetUnits = 1;
-    const overlay = new T.Mesh(surface.geometry, wire);
-    const points = [], positions = surface.geometry.attributes.position;
-    const stride = Math.max(1, Math.ceil(positions.count / 620));
-    for (let i = 0; i < positions.count; i += stride) points.push(positions.getX(i), positions.getY(i), positions.getZ(i));
-    const samples = new T.BufferGeometry();
-    samples.setAttribute('position', new T.Float32BufferAttribute(points, 3));
-    surface.add(overlay, new T.Points(samples, ink));
+  const positions = [], normals = [], colors = [], indices = [];
+  const steps = 68, sides = 5;
+  const tangent = new T.Vector3(), side = new T.Vector3(), up = new T.Vector3();
+  const front = new T.Vector3(0, 0, 1), normal = new T.Vector3();
+  const tint = new T.Color(), silver = new T.Color('#c3d6d9');
+
+  // Parallel curves share a broad turn, then open into separate fans.
+  // Ordering each fan in depth gives real occlusion as the camera moves.
+  function addFan(count, roots, palette) {
+    const dark = new T.Color(palette[0]), light = new T.Color(palette[1]);
+    for (let i = 0; i < count; i++) {
+      const u = i / (count - 1);
+      const path = new T.CatmullRomCurve3(roots(u).map(p => new T.Vector3(...p)));
+      const points = path.getPoints(steps);
+      const base = positions.length / 3;
+      const baseTint = dark.clone().lerp(light, .5 + .5 * Math.sin(i * .79));
+      for (let j = 0; j <= steps; j++) {
+        const t = j / steps, center = points[j];
+        const envelope = Math.pow(Math.sin(Math.PI * t), .54);
+        const radius = (.0054 + .0018 * (.5 + .5 * Math.sin(i * 2.1))) * (.42 + .58 * envelope);
+        const tip = ease(Math.min(t, 1 - t), 0, .105);
+        tangent.subVectors(points[Math.min(j + 1, steps)], points[Math.max(j - 1, 0)]).normalize();
+        side.crossVectors(tangent, front).normalize();
+        up.crossVectors(side, tangent).normalize();
+        tint.copy(baseTint).lerp(silver, .48 * (1 - envelope));
+        for (let k = 0; k < sides; k++) {
+          const a = 2 * Math.PI * k / sides;
+          normal.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
+          positions.push(center.x + normal.x * radius, center.y + normal.y * radius, center.z + normal.z * radius);
+          normals.push(normal.x, normal.y, normal.z);
+          colors.push(tint.r, tint.g, tint.b, tip);
+          if (j === steps) continue;
+          const left = base + j * sides + k, right = base + j * sides + (k + 1) % sides;
+          indices.push(left, left + sides, right, right, left + sides, right + sides);
+        }
+      }
+    }
   }
-  rig.rotation.order = 'XYZ';
-  return specimen(rig, { width: 2.45, height: 2.03 }, p => {
-    rig.rotation.set(.23 + .06 * p, -1.02 + .31 * p, -.07);
-    wire.opacity = .20 * ease(p, .25, .93);
-    ink.opacity = .84 * ease(p, .48, .95);
-    wire.visible = wire.opacity > .005;
-    ink.visible = ink.opacity > .005;
+
+  // The crest folds from silver blue at the back to petrol blue
+  // in front. The smaller lower fan keeps clear negative space at the crossover.
+  addFan(32, u => [
+    [-1.06 + .54*u, -.37 + 1.14*u, -.13 + .12*u],
+    [-.82 + .43*u, -.34 + .69*u, .08 + .11*u],
+    [-.40 + .26*u, -.47 + .26*u, .18 + .14*u],
+    [.04 + .09*u, -.27 + .12*u, .16 + .10*u],
+    [.21 + .23*u, .10 + .15*u, .02 + .09*u],
+    [.17 + .60*u, .55 + .04*u, -.20 + .18*u],
+    [-.02 + .99*u, .86 - .39*u + .12*Math.sin(Math.PI*u), -.28 + .34*u]
+  ], ['#0b6070', '#5598a0']);
+  addFan(24, u => [
+    [-1.05 + .30*u, .27 + .46*u, -.38 + .17*u],
+    [-.78 + .20*u, .51 + .24*u, -.28 + .22*u],
+    [-.45 + .10*u, .45 + .16*u, -.16 + .16*u],
+    [-.12 + .09*u, .17 + .11*u, -.05 + .07*u],
+    [.20 + .09*u, -.08 - .12*u, .06 + .08*u],
+    [.55 + .15*u, -.18 - .36*u, .11 + .14*u],
+    [.97 + .10*u, .03 - .77*u, .03 + .19*u]
+  ], ['#70a1aa', '#b7d0d4']);
+  const geometry = new T.BufferGeometry();
+  geometry.setIndex(indices);
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 4));
+  rig.add(new T.Mesh(geometry, new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: .39, metalness: .13 })));
+  return specimen(rig, { width: 2.43, height: 1.97 }, p => {
+    rig.rotation.set(-.08 + .12*p, -.23 + .49*p, -.075 + .045*p);
   }, renderer);
 }
 

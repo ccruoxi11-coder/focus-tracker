@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile, stat, unlink } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
-// Only the exhibition scene (including its credited anatomy models) is recorded. This script
+// Only the exhibition scene (including its credited single-cell tracing) is recorded. This script
 // never imports the application, training runner, or browser-local user records.
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
 const base = (process.env.FOCUS_LAB_URL || 'http://127.0.0.1:4173').replace(/\/$/, '');
@@ -45,7 +45,7 @@ try {
       };
     });
     const stills = [
-      { file: 'focus-cortex.webp', progress: .08 },
+      { file: 'focus-fibers.webp', progress: .08 },
       { file: 'focus-neuron.webp', progress: .63 },
       { file: 'focus-tracking.webp', progress: .77 }
     ];
@@ -125,7 +125,7 @@ try {
     if (!(await readFile(new URL('focus-demo.mp4', output))).includes(Buffer.from('avcC'))) throw new Error('Expected an H.264/AVC track.');
     const mediaFiles = [...stills.map(still => still.file), 'focus-demo.mp4', 'focus-demo.zh.vtt', 'focus-demo.en.vtt'];
     const manifest = {
-      source: 'FocusLab exhibition based on credited reconstructions. Dots, wireframe, instrument lighting and the eight-sphere task are presentational.',
+      source: 'The neural-fiber composition and the eight-sphere task are original FocusLab illustrations. The single-cell scene depicts the credited NeuroMorpho.Org reconstruction NMO_00227.',
       scene: '../film-scene.js',
       attribution: 'See SOURCES.md and the material credits linked from the homepage for anatomy source identifiers, authors, modifications and licenses.',
       video: { ...metadata, codec: 'H.264/AVC', captions: ['zh', 'en'] },

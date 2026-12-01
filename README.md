@@ -23,13 +23,13 @@ node scripts/serve.mjs
 
 ## 首页滚动演示与媒体
 
-手机首页以「从神经结构，到视觉专注」串起三个主题。默认展示 HuBMAP 的成人女性脑模型，轻微转动时显露脑沟、表面线框与采样点。第二幕沿雌性大鼠海马 CA1 锥体神经元的真实重建逐段展示分支。最后，粒子汇成八个球，演示识别、追踪与回忆。用户可以上下滚动或点选主题。中英切换沿用当前分镜。
+手机首页以「从神经结构，到视觉专注」串起三个主题。首图是一件原创的神经纤维概念作品，随滚动可以看到线束前后交叠。第二幕沿雌性大鼠海马 CA1 锥体神经元的真实重建逐段展示分支。最后，粒子汇成八个球，演示识别、追踪与回忆。用户可以上下滚动或点选主题。中英切换沿用当前分镜。
 
 `dist/home-film.js` 将原生页面滚动和主题按钮联动。`dist/film-scene.js` 调度 Three.js 展示场景。优先呈现对应海报，模型就绪后切换至三维画面。减少动态效果、节省数据或 WebGL 不可用时，访客仍可阅读说明并切换海报。离开首页或切到后台会暂停影片并释放展示场景。浏览展示不会写入训练记录。
 
-`dist/media/` 包含三个主题的 WebP、约十二秒的 H.264 影片与中英文字幕。按下播放后才加载影片，本机服务器支持视频 MIME 和 Range 请求。解剖资料和展示加工分别列于[展品署名页](dist/sources.html)、[脑模型来源](dist/media/cortex-source.json)与[神经元来源](dist/media/neuron-source.json)。线框、光点、分支揭示和粒子聚合是展陈效果。
+`dist/media/` 包含三个主题的 WebP、约十二秒的 H.264 影片与中英文字幕。按下播放后才加载影片，本机服务器支持视频 MIME 和 Range 请求。纤维曲线由 Focus Lab 设计，神经元的坐标和分支连接来自具名重建。详见[展品署名页](dist/sources.html)与[神经元来源](dist/media/neuron-source.json)。
 
-离线准备脑模型使用 `scripts/prepare-cortex.py`、NumPy 和 fast-simplification。神经元重建使用 `scripts/prepare-neuron.py` 核对 NeuroMorpho.Org 的元数据与 SWC 文件指纹，并转换全部采样点。加上 `--reference` 可用 morphapi 0.3.4 与 brainrender 2.2.4 重建署名页上的静态正视对照图。浏览器只读取处理后的轻量文件。
+首幕的几何形状由浏览器直接生成。神经元重建使用 `scripts/prepare-neuron.py` 核对 NeuroMorpho.Org 的元数据与 SWC 文件指纹，并转换全部采样点。加上 `--reference` 可用 morphapi 0.3.4 与 brainrender 2.2.4 重建署名页上的静态正视对照图。
 
 如需重建媒体，在本机服务器运行时执行 `node scripts/render-home-media.mjs`，用 `FOCUS_LAB_URL` 指定地址；该脚本需要额外的 Playwright 与 Chrome，网页运行本身不需要它们。浏览器检查入口为 `node scripts/browser-home-film-check.mjs`。
 

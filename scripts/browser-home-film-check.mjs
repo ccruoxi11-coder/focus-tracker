@@ -142,7 +142,7 @@ try {
     await noRecords(touch.page);
     layouts.push({ locale: 'zh', width, height, touch: true, passed: true });
     if (width === 390 && height === 844 && delivery) {
-      for (const [value, name] of [[.08, 'cortex'], [.63, 'neuron'], [.77, 'tracking']]) {
+      for (const [value, name] of [[.08, 'fibers'], [.63, 'neuron'], [.77, 'tracking']]) {
         await progress(touch.page, value);
         await touch.page.waitForFunction(() => document.querySelector('#focus-film').dataset.scene === 'ready');
         await touch.page.screenshot({ path: fileURLToPath(new URL('home-' + name + '-mobile.png', delivery)), animations: 'disabled' });
@@ -278,10 +278,10 @@ try {
   const slow = await create('zh', {}, false, true);
   const expensive = [];
   slow.page.on('request', request => {
-    if (/film-scene\.js|\.glb(?:\?|$)|focus-demo\.mp4/.test(request.url())) expensive.push(request.url());
+    if (/film-scene\.js|\/media\/neuron\.json|focus-demo\.mp4/.test(request.url())) expensive.push(request.url());
   });
   await open(slow.page);
-  for (const [index, name] of ['cortex', 'neuron', 'tracking'].entries()) {
+  for (const [index, name] of ['fibers', 'neuron', 'tracking'].entries()) {
     await slow.page.locator('[data-story-step="' + index + '"]').click();
     await slow.page.waitForFunction(index => document.querySelector('#focus-film').dataset.chapter === String(index), index);
     const poster = slow.page.locator('.film-poster');
@@ -293,21 +293,22 @@ try {
   await slow.context.close();
 
   const pending = await create();
-  let releaseModel;
-  const hold = new Promise(resolve => { releaseModel = resolve; });
-  const requested = pending.page.waitForRequest('**/media/cortex.glb*');
-  await pending.page.route('**/media/cortex.glb*', async route => {
+  let releaseScene;
+  const hold = new Promise(resolve => { releaseScene = resolve; });
+  const requested = pending.page.waitForRequest('**/film-scene.js*');
+  await pending.page.route('**/film-scene.js*', async route => {
     await hold;
     await route.continue();
   });
   await pending.page.goto(base + '/#home', { waitUntil: 'domcontentloaded' });
   await requested;
   const cover = pending.page.locator('.film-poster');
+  assert.match(await cover.getAttribute('src'), /focus-fibers\.webp/);
   await cover.evaluate(image => image.decode());
   assert.equal(await cover.isVisible(), true);
   assert.equal(await cover.evaluate(image => getComputedStyle(image).opacity), '1');
   const beforeLoad = await box(pending.page, '.film-visual');
-  releaseModel();
+  releaseScene();
   await pending.page.waitForFunction(() => document.querySelector('#focus-film').dataset.scene === 'ready');
   assert.deepEqual(await box(pending.page, '.film-visual'), beforeLoad, 'first paint and model must occupy the same space');
   await noRecords(pending.page);

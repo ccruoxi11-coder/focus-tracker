@@ -44,14 +44,14 @@
           </div>
           <figure class="specimen-plate">
             <div class="film-visual" aria-hidden="true">
-              <img class="film-poster" src="./media/focus-cortex.webp" width="1280" height="960" fetchpriority="high" alt="">
+              <img class="film-poster" src="./media/focus-fibers.webp" width="1280" height="960" fetchpriority="high" alt="">
               <canvas id="film-canvas" hidden></canvas>
             </div>
-            <figcaption class="specimen-legend"><span id="specimen-name">成人脑皮层 · 三分之四视图</span><a href="./sources.html" id="specimen-credit">Human Reference Atlas · v1.3</a></figcaption>
+            <figcaption class="specimen-legend"><span id="specimen-name">神经纤维 · 走向示意</span><a href="./sources.html#fibers" id="specimen-credit">FocusLab · 原创视觉</a></figcaption>
           </figure>
           <div class="film-bottom">
             <div class="film-chapters" role="group" aria-label="展示主题 / Exhibit themes">
-              <button type="button" data-story-step="0" aria-pressed="true"><span class="lang-zh">脑皮层</span><span class="lang-en">Cortex</span></button>
+              <button type="button" data-story-step="0" aria-pressed="true"><span class="lang-zh">神经纤维</span><span class="lang-en">Neural fibers</span></button>
               <button type="button" data-story-step="1" aria-pressed="false"><span class="lang-zh">神经元</span><span class="lang-en">Neuron</span></button>
               <button type="button" data-story-step="2" aria-pressed="false"><span class="lang-zh">视觉追踪</span><span class="lang-en">Tracking</span></button>
             </div>
@@ -67,8 +67,8 @@
       </section>
 
       <section class="film-gallery" id="film-media" aria-labelledby="film-media-title">
-        <div class="film-gallery-heading"><h2 id="film-media-title"><span class="lang-zh">十二秒，看完三个尺度。</span><span class="lang-en">Three views in twelve seconds.</span></h2><p><span class="lang-zh">观察脑表面的褶皱、单个细胞的分支，再看八个球怎样组成一道追踪题。</span><span class="lang-en">Explore cortical folds, follow one cell’s branches, then see how eight spheres become a tracking task.</span></p></div>
-        <figure class="film-feature" data-film-reveal><button type="button" class="film-video-cover" data-story-watch aria-label="播放演示视频 / Play the demonstration"><img src="./media/focus-cortex.webp" alt="" width="1280" height="960" loading="lazy"><span class="film-video-label"><span class="film-video-circle" aria-hidden="true">▶</span><span class="lang-zh">播放演示</span><span class="lang-en">Watch the film</span><small>00:12</small></span></button><figcaption><span class="lang-zh">前两幕来自解剖重建。线框、采样点和分支渐显用于说明形态。</span><span class="lang-en">The first two scenes use anatomical reconstructions. Mesh lines, surface samples and the branch reveal illustrate their shapes.</span> <a href="./sources.html"><span class="lang-zh">素材与署名</span><span class="lang-en">Sources and credits</span></a></figcaption></figure>
+        <div class="film-gallery-heading"><h2 id="film-media-title"><span class="lang-zh">十二秒，从纤维到追踪。</span><span class="lang-en">From fibers to focus in twelve seconds.</span></h2><p><span class="lang-zh">顺着纤维束的弧线，看看单个神经元如何分支，再试着跟住移动的球。</span><span class="lang-en">Follow the sweep of a fiber bundle and the branches of a single cell. Then try to keep the moving targets in sight.</span></p></div>
+        <figure class="film-feature" data-film-reveal><button type="button" class="film-video-cover" data-story-watch aria-label="播放演示视频 / Play the demonstration"><img src="./media/focus-fibers.webp" alt="" width="1280" height="960" loading="lazy"><span class="film-video-label"><span class="film-video-circle" aria-hidden="true">▶</span><span class="lang-zh">播放演示</span><span class="lang-en">Watch the film</span><small>00:12</small></span></button><figcaption><span class="lang-zh">纤维束为原创形态示意，第二幕的神经元来自大鼠海马 CA1 的真实重建。</span><span class="lang-en">The fiber bundle is an original illustration. The neuron is a published reconstruction from the rat hippocampus.</span> <a href="./sources.html"><span class="lang-zh">素材与署名</span><span class="lang-en">Sources and credits</span></a></figcaption></figure>
         <div class="film-stills">
           <figure data-film-reveal><div class="film-still-image"><img src="./media/focus-identify.webp" alt="三个目标从八颗球中亮起 / Three targets highlighted among eight spheres" width="1280" height="960" loading="lazy"></div><figcaption><h3><span class="lang-zh">先记住，是哪几个。</span><span class="lang-en">First, know your targets.</span></h3><p><span class="lang-zh">亮起的瞬间，是追踪的起点。颜色消失后，位置会继续改变。</span><span class="lang-en">The highlight is your starting point. When the color fades, their positions keep changing.</span></p></figcaption></figure>
           <figure data-film-reveal><div class="film-still-image"><img src="./media/focus-recall.webp" alt="运动结束后出现球体编号 / Numbered spheres after motion stops" width="1280" height="960" loading="lazy"></div><figcaption><h3><span class="lang-zh">停下之后，找回来。</span><span class="lang-en">When they stop, find them.</span></h3><p><span class="lang-zh">点球体、点编号，或者按数字键。选满目标，再确认答案。</span><span class="lang-en">Tap a sphere, tap a number, or use the number keys. Select the full set, then confirm.</span></p></figcaption></figure>
@@ -217,9 +217,9 @@
   </div>
   <dialog id="film-video-dialog" aria-labelledby="film-video-title">
     <div class="film-dialog-head"><h2 id="film-video-title"><span class="lang-zh">从神经结构，到视觉专注</span><span class="lang-en">From structure to focus</span></h2><button class="button ghost small" data-story-close type="button"><span class="lang-zh">关闭</span><span class="lang-en">Close</span></button></div>
-    <video id="focus-demo-video" controls playsinline preload="none" poster="./media/focus-cortex.webp" width="960" height="720" data-src="./media/focus-demo.mp4?v=5">
-      <track kind="captions" data-src="./media/focus-demo.zh.vtt?v=5" srclang="zh" label="中文" default>
-      <track kind="captions" data-src="./media/focus-demo.en.vtt?v=5" srclang="en" label="English">
+    <video id="focus-demo-video" controls playsinline preload="none" poster="./media/focus-fibers.webp" width="960" height="720" data-src="./media/focus-demo.mp4?v=6">
+      <track kind="captions" data-src="./media/focus-demo.zh.vtt?v=6" srclang="zh" label="中文" default>
+      <track kind="captions" data-src="./media/focus-demo.en.vtt?v=6" srclang="en" label="English">
       <span class="lang-zh">浏览器无法播放此视频，请使用上方三个阶段查看演示。</span><span class="lang-en">Use the chapter buttons above if video playback is unavailable.</span>
     </video>
     <p class="film-video-status" role="status"></p><p class="caption"><span class="lang-zh">原创流程演示。正式练习中的球体运动和计时由训练引擎控制，演示不产生训练记录。</span><span class="lang-en">An original demonstration. The training engine controls the real task. This film creates no training records.</span></p>
@@ -238,6 +238,6 @@
       document.body.dataset.page = showLanding ? 'home' : route;
     })();
   </script>
-  <script type="module" src="./app.js?v=5"></script>
+  <script type="module" src="./app.js?v=6"></script>
 </body>
 </html>
