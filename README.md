@@ -13,6 +13,16 @@ node scripts/serve.mjs
 
 打开 [http://127.0.0.1:4173](http://127.0.0.1:4173)。终端保持运行，按 Ctrl+C 停止。使用支持 WebGL 的浏览器；场景无法启动时检查浏览器硬件加速设置。
 
+## 公开页面
+
+网页在 `dist/`。合并到 `main` 之后，`.github/workflows/pages.yml` 会把这个目录发布到 GitHub Pages。
+
+公开地址：<https://ccruoxi11-coder.github.io/focus-tracker/>
+
+仓库管理员需要先在 GitHub 打开 **Settings → Pages → Build and deployment**，把 **Source** 选成 **GitHub Actions**。当前仓库还没有打开 Pages，所以合并之前这个地址不会打开。
+
+`用户名.github.io` 下面的各个项目页共用同一个浏览器来源。其他页面可以读取或改写本页保存在 `localStorage` 里的练习记录。页面会转义这些记录，避免被改写成脚本；需要隔离时，请把站点放到独立域名，并定期从成绩记录导出备份。
+
 ## 两种模式
 
 | 模式 | 任务设置 | 结果 |

@@ -16,8 +16,16 @@ test('the product home leads into the existing trainer', () => {
   assert.match(html, /data-page="plan"/);
   assert.match(html, /data-page="guide"/);
   assert.match(app, /home: '产品介绍'/);
-  assert.match(app, /location\.hash\.slice\(1\) \|\| 'home'/);
+  assert.match(app, /normalizeRoute\(location\.hash\.slice\(1\)\)/);
   assert.match(app, /setShell\(next !== 'home'\)/);
+  assert.match(app, /count\(summary\.accuracy\)/);
+  assert.match(app, /count\(trial\.hits\)/);
+  assert.match(app, /count\(settings\.targets\)/);
+  assert.match(app, /count\(geometry\.width\)/);
+  assert.match(app, /safeFilename\(result\.id\)/);
+  assert.match(html, /script-src 'self'/);
+  assert.match(html, /src="\.\/boot\.js/);
+  assert.doesNotMatch(html, /<script>\s*\(function/);
 });
 
 test('the visible home does not borrow another product’s statistics or claim equivalence', () => {
