@@ -25,7 +25,7 @@ try {
   else {
     await mkdir(output, { recursive: true });
     await readFile(new URL('../dist/film-scene.js', import.meta.url));
-    await page.route(base + '/__focus_media_renderer', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><body style="margin:0"><canvas id="scene"></canvas><canvas id="capture"></canvas></body></html>' }));
+    await page.route(base + '/__focus_media_renderer', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="en"><meta charset="utf-8"><body style="margin:0"><canvas id="scene"></canvas><canvas id="capture"></canvas></body></html>' }));
     await page.goto(base + '/__focus_media_renderer');
     await page.evaluate(async () => {
       const { createFilmScene } = await import('/film-scene.js');
@@ -126,12 +126,12 @@ try {
     if (!metadata.played) throw new Error('The recorded video did not advance during the playback check.');
     if (scriptErrors.length) throw new Error(scriptErrors.join('\n'));
     if (!(await readFile(new URL('focus-demo.mp4', output))).includes(Buffer.from('avcC'))) throw new Error('Expected an H.264/AVC track.');
-    const mediaFiles = [...stills.map(still => still.file), 'focus-demo.mp4', 'focus-demo.zh.vtt', 'focus-demo.en.vtt'];
+    const mediaFiles = [...stills.map(still => still.file), 'focus-demo.mp4', 'focus-demo.en.vtt'];
     const manifest = {
       source: 'The neural-fiber composition and the eight-sphere task are original FocusLab illustrations. The single-cell scene depicts the credited NeuroMorpho.Org reconstruction NMO_00227.',
       scene: '../film-scene.js',
       attribution: 'See SOURCES.md and the material credits linked from the homepage for anatomy source identifiers, authors, modifications and licenses.',
-      video: { ...metadata, codec: 'H.264/AVC', captions: ['zh', 'en'] },
+      video: { ...metadata, codec: 'H.264/AVC', captions: ['en'] },
       files: await Promise.all(mediaFiles.map(async file => ({ file, bytes: (await stat(new URL(file, output))).size })))
     };
     await writeFile(new URL('manifest.json', output), JSON.stringify(manifest, null, 2) + '\n');

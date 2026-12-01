@@ -1,21 +1,12 @@
-import { getLocale, onLocale } from './i18n.js?v=1';
-
 const clamp = value => Math.max(0, Math.min(1, value));
 const stops = [.06, .55, .774];
 // Each handover spans 19% of the scroll track, centred on the exhibit boundary.
 const enter = (p, boundary) => clamp((p - boundary + .095) / .19);
-const copy = {
-  zh: [
-    ['从看见结构，\n到练习专注。', '记住目标，跟随移动，停下后再找回来。', '神经纤维 · 走向示意', 'FocusLab · 原创视觉'],
-    ['沿着分支，\n看一个神经元。', '绿色为树突，琥珀色为部分重建的轴突。滑动可逐段查看。', '大鼠海马 CA1 · 锥体细胞', 'NeuroMorpho.Org · NMO_00227'],
-    ['跟住它们，\n再找回来。', '记住八个球中亮起的三个。颜色褪去后，继续跟随它们。', '八球 · 三个目标', 'FocusLab · 任务演示']
-  ],
-  en: [
-    ['From structure\nto focus.', 'Remember the targets, follow them, then find them when they stop.', 'Neural fibers · path study', 'FocusLab · original artwork'],
-    ['Trace a single\nneuron.', 'Dendrites appear in green and the partially traced axon in amber. Scroll to explore.', 'Rat hippocampus · CA1 pyramidal cell', 'NeuroMorpho.Org · NMO_00227'],
-    ['Follow them.\nFind them again.', 'Remember the three highlighted spheres. Keep following as their colors fade.', 'Eight spheres · three targets', 'FocusLab · task preview']
-  ]
-};
+const copy = [
+  ['From structure\nto focus.', 'Remember the targets, follow them, then find them when they stop.', 'Neural fibers · path study', 'Focus Lab · original artwork'],
+  ['Trace a single\nneuron.', 'Follow the cyan dendrites and the partially traced axon in amber.', 'Rat hippocampus · CA1 pyramidal cell', 'NeuroMorpho.Org · NMO_00227'],
+  ['Follow them.\nFind them again.', 'Remember the three highlighted spheres. Follow them when all eight look alike.', 'Eight spheres · three targets', 'Focus Lab · task preview']
+];
 
 export function createHomeFilm(root, { loadMotion }) {
   const canvas = root.querySelector('#film-canvas');
@@ -36,7 +27,6 @@ export function createHomeFilm(root, { loadMotion }) {
   let lifecycle = null, ready = new Set(), loading = new Set(), failed = new Set();
   let motionApi = null, pressedSkin = null, pressingPointer = null;
   const springs = new Map();
-  const text = (zh, en) => getLocale() === 'en' ? en : zh;
 
   function positionDeck(p) {
     const arrivals = [1, enter(p, 1 / 3), enter(p, 2 / 3), 0];
@@ -101,7 +91,7 @@ export function createHomeFilm(root, { loadMotion }) {
       }
       chapter = step;
       root.dataset.chapter = String(step);
-      const strings = copy[getLocale()][step];
+      const strings = copy[step];
       root.querySelector('#film-title').textContent = strings[0];
       root.querySelector('#film-description').textContent = strings[1];
       root.querySelector('#specimen-name').textContent = strings[2];
@@ -174,7 +164,7 @@ export function createHomeFilm(root, { loadMotion }) {
         headerObserver.observe(bar);
       }).catch(() => { if (generation === token) root.classList.add('film-static'); });
       try {
-        const module = await import('./film-scene.js?v=9');
+        const module = await import('./film-scene.js?v=10');
         if (!active || generation !== token) return;
         scene = module.createFilmScene(canvas);
         resize();
@@ -195,7 +185,7 @@ export function createHomeFilm(root, { loadMotion }) {
     window.scrollTo({ top: start + value * distance, behavior: 'smooth' });
   }
   function selectCaptions() {
-    for (const track of video.textTracks) track.mode = track.language === getLocale() ? 'showing' : 'disabled';
+    for (const track of video.textTracks) track.mode = track.language === 'en' ? 'showing' : 'disabled';
   }
   function unloadVideo() {
     if (!video.hasAttribute('src')) return;
@@ -212,7 +202,7 @@ export function createHomeFilm(root, { loadMotion }) {
     for (const track of video.querySelectorAll('track')) track.src = track.dataset.src;
     video.src = video.dataset.src;
     selectCaptions();
-    video.play().catch(() => { status.textContent = text('点视频中的播放按钮，开始观看。', 'Use the video play control to begin.'); });
+    video.play().catch(() => { status.textContent = 'Use the video play control to begin.'; });
   }
   const options = { signal: abort.signal };
   function resetButtons() {
@@ -278,7 +268,7 @@ export function createHomeFilm(root, { loadMotion }) {
   dialog.querySelector('[data-story-close]').addEventListener('click', () => dialog.close(), options);
   dialog.addEventListener('close', () => { unloadVideo(); draw(); if (returnFocus?.offsetParent) returnFocus.focus({ preventScroll: true }); }, options);
   video.addEventListener('loadedmetadata', selectCaptions, options);
-  video.addEventListener('error', () => { status.textContent = text('视频暂时无法播放。可以用首页的三个阶段查看演示。', 'The film is unavailable. Use the three chapter buttons to explore the preview.'); }, options);
+  video.addEventListener('error', () => { status.textContent = 'The film is unavailable. Use the three chapter buttons to explore the preview.'; }, options);
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); releaseScene(); root.dataset.scene = 'fallback'; render(progress, true); }, options);
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (document.body.dataset.page === 'home') start(); }, options);
   window.addEventListener('pagehide', stop, options);
@@ -291,6 +281,5 @@ export function createHomeFilm(root, { loadMotion }) {
     dataSaver = Boolean(connection.saveData);
     if (active && Boolean(staticMode()) !== root.classList.contains('film-static')) { stop(); start(); }
   }, options);
-  const removeLocale = onLocale(() => { if (active) render(progress, true); selectCaptions(); });
-  return { start, stop, dispose() { stop(); removeLocale(); abort.abort(); } };
+  return { start, stop, dispose() { stop(); abort.abort(); } };
 }

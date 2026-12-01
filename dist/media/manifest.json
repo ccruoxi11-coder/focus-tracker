@@ -3,49 +3,44 @@
   "scene": "../film-scene.js",
   "attribution": "See SOURCES.md and the material credits linked from the homepage for anatomy source identifiers, authors, modifications and licenses.",
   "video": {
-    "duration": 11.9966,
+    "duration": 12.0052,
     "width": 960,
     "height": 720,
     "mime": "video/mp4",
     "played": true,
     "codec": "H.264/AVC",
     "captions": [
-      "zh",
       "en"
     ]
   },
   "files": [
     {
       "file": "focus-fibers.webp",
-      "bytes": 127668
+      "bytes": 128308
     },
     {
       "file": "focus-neuron.webp",
-      "bytes": 61544
+      "bytes": 54302
     },
     {
       "file": "focus-tracking.webp",
-      "bytes": 29802
+      "bytes": 33018
     },
     {
       "file": "focus-identify.webp",
-      "bytes": 29840
+      "bytes": 32810
     },
     {
       "file": "focus-track.webp",
-      "bytes": 22862
+      "bytes": 23206
     },
     {
       "file": "focus-recall.webp",
-      "bytes": 31286
+      "bytes": 32558
     },
     {
       "file": "focus-demo.mp4",
-      "bytes": 2146186
-    },
-    {
-      "file": "focus-demo.zh.vtt",
-      "bytes": 383
+      "bytes": 2275613
     },
     {
       "file": "focus-demo.en.vtt",

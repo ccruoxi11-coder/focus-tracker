@@ -1,6 +1,6 @@
 // Candidate measurement rules for this application, not a clinical norm or an
 // implementation of NeuroTracker's proprietary score. No browser or storage API.
-import { summarizeFrames } from './presentation.js?v=2.0.0';
+import { summarizeFrames } from './presentation.js?v=10';
 
 export const APP_VERSION = '2.0.0';
 
@@ -10,33 +10,33 @@ const QUALITY = Object.freeze({ maxFrameGapMs: 250, minTrackingFps: 24, maxOverr
 
 function number(value, label) {
   const parsed = typeof value === 'string' && value.trim() ? Number(value) : value;
-  if (typeof parsed !== 'number' || !Number.isFinite(parsed)) throw new TypeError(label + '需为有效数字。');
+  if (typeof parsed !== 'number' || !Number.isFinite(parsed)) throw new TypeError(label + ' must be a valid number.');
   return parsed;
 }
 
 function speedValue(value) {
-  const speed = number(value, '速度');
-  if (speed < LIMITS.minSpeed || speed > LIMITS.maxSpeed) throw new RangeError('速度需在0.1至4之间。');
+  const speed = number(value, 'Speed');
+  if (speed < LIMITS.minSpeed || speed > LIMITS.maxSpeed) throw new RangeError('Speed must be between 0.1 and 4.');
   return speed;
 }
 
 function precision(value) { return Math.round(value * 1e6) / 1e6; }
 
 export function makeProtocol(mode = 'practice', input = {}) {
-  if (!['practice', 'assessment'].includes(mode)) throw new RangeError('训练模式无效。');
+  if (!['practice', 'assessment'].includes(mode)) throw new RangeError('Invalid training mode.');
   let settings;
   if (mode === 'assessment') {
     settings = { targets: 4, trials: LIMITS.maxTrials, speed: 0.8, trackingSeconds: 8 };
   } else {
     const raw = { ...DEFAULTS, ...input };
     settings = {
-      targets: number(raw.targets, '目标数量'),
-      trials: number(raw.trials, '轮数'),
+      targets: number(raw.targets, 'Target count'),
+      trials: number(raw.trials, 'Rounds'),
       speed: speedValue(raw.speed),
-      trackingSeconds: number(raw.trackingSeconds, '追踪时间')
+      trackingSeconds: number(raw.trackingSeconds, 'Tracking time')
     };
     if (![2, 3, 4].includes(settings.targets) || ![5, 20].includes(settings.trials) || ![5, 8, 12].includes(settings.trackingSeconds)) {
-      throw new RangeError('练习设置需采用2至4目标、5或20轮、5或8或12秒。');
+      throw new RangeError('Choose 2–4 targets, 5 or 20 rounds, and 5, 8 or 12 seconds of tracking.');
     }
   }
   return {
@@ -77,7 +77,7 @@ export function createStaircase(start = 0.8) {
 function staircaseCopy(state) {
   if (!state || !Array.isArray(state.reversals) || !Number.isInteger(state.validTrials) || state.validTrials < 0
     || !Number.isInteger(state.boundaryHits) || state.boundaryHits < 0 || ![null, 'up', 'down'].includes(state.lastDirection)) {
-    throw new TypeError('阶梯状态无效。');
+    throw new TypeError('Invalid staircase state.');
   }
   speedValue(state.currentSpeed);
   return { ...state, reversals: state.reversals.map(reversal => ({ ...reversal })) };
@@ -87,7 +87,7 @@ export function advanceStaircase(state, correct, { valid = true } = {}) {
   const next = staircaseCopy(state);
   // Invalid or unanswered trials must not supply a response to the staircase.
   if (!valid || correct === null || correct === undefined) return next;
-  if (typeof correct !== 'boolean') throw new TypeError('答题结果需为布尔值。');
+  if (typeof correct !== 'boolean') throw new TypeError('The response outcome must be a boolean.');
   if (state.validTrials >= LIMITS.maxTrials) return next;
   const direction = correct ? 'up' : 'down';
   const trial = state.validTrials + 1;
@@ -148,20 +148,20 @@ function measurementTrial(trial) {
 }
 
 export function summarizeAssessment(trials = [], state = null) {
-  if (!Array.isArray(trials)) throw new TypeError('轮次记录需为数组。');
+  if (!Array.isArray(trials)) throw new TypeError('Trials must be an array.');
   const valid = trials.filter(measurementTrial);
   const pending = trials.filter(pendingTrial);
   const reversals = Array.isArray(state?.reversals) ? state.reversals : [];
   const usableReversals = reversals.filter(item => Number.isFinite(item.speed) && item.speed >= LIMITS.minSpeed && item.speed <= LIMITS.maxSpeed);
   const boundaryHits = Number.isInteger(state?.boundaryHits) && state.boundaryHits >= 0 ? state.boundaryHits : null;
   const reasons = [];
-  if (valid.length < LIMITS.minTrials) reasons.push('有效轮数不足30轮');
-  if (valid.length > LIMITS.maxTrials) reasons.push('有效轮数超出候选协议上限');
-  if (reversals.length < LIMITS.minReversals) reasons.push('反转数量不足8次');
-  if (boundaryHits === null) reasons.push('缺少有效的阶梯边界记录');
-  else if (boundaryHits > LIMITS.maxBoundaryHits) reasons.push('触及速度上下限过多');
-  if (state?.validTrials !== valid.length) reasons.push('有效轮数与阶梯状态不一致');
-  if (usableReversals.length !== reversals.length) reasons.push('部分反转速度记录无效');
+  if (valid.length < LIMITS.minTrials) reasons.push('Fewer than 30 valid rounds');
+  if (valid.length > LIMITS.maxTrials) reasons.push('Valid round count exceeds the protocol maximum');
+  if (reversals.length < LIMITS.minReversals) reasons.push('Fewer than eight reversals');
+  if (boundaryHits === null) reasons.push('Missing valid staircase boundary data');
+  else if (boundaryHits > LIMITS.maxBoundaryHits) reasons.push('Too many hits at the speed bounds');
+  if (state?.validTrials !== valid.length) reasons.push('Valid round count is inconsistent with the staircase state');
+  if (usableReversals.length !== reversals.length) reasons.push('Some reversal speeds are invalid');
   const tail = usableReversals.slice(-6);
   const stable = reasons.length === 0 && tail.length === 6;
   const estimate = stable ? precision(Math.exp(tail.reduce((sum, item) => sum + Math.log(item.speed), 0) / tail.length)) : null;
@@ -171,7 +171,7 @@ export function summarizeAssessment(trials = [], state = null) {
     score: estimate,
     speedEstimate: estimate,
     stable,
-    qualityReason: stable ? '满足当前候选协议的轮数、反转与边界规则；可靠性尚待验证。' : reasons.join('；'),
+    qualityReason: stable ? 'Round, reversal and boundary criteria were met. Reliability still requires validation.' : reasons.join('; '),
     qualityReasons: reasons,
     totalTrials: valid.length,
     validTrials: valid.length,
@@ -261,7 +261,7 @@ function table(headers, rows) {
 function list(sessions) {
   if (Array.isArray(sessions)) return sessions;
   if (Array.isArray(sessions?.sessions)) return sessions.sessions;
-  throw new TypeError('会话记录需为数组或包含sessions的备份。');
+  throw new TypeError('Expected an array of sessions or a backup containing sessions.');
 }
 
 function common(record) {

@@ -113,11 +113,11 @@ try {
   await scenario('assessment-calibration-and-resize', async page => {
     await page.locator('#training-mode').selectOption('assessment');
     await page.locator('#start-button').click();
-    assert.match(await page.locator('#toast').textContent(), /先校准/);
+    assert.match(await page.locator('#toast').textContent(), /Calibrate this display/);
     assert.equal((await backup(page)).sessions.length, 0);
     await calibrate(page);
     await page.locator('#start-button').click();
-    assert.match(await page.locator('#toast').textContent(), /观看距离/);
+    assert.match(await page.locator('#toast').textContent(), /viewing distance/);
     assert.equal((await backup(page)).sessions.length, 0);
     await page.locator('#distance-confirm').check();
     const locks = await page.evaluate(() => {
@@ -202,7 +202,7 @@ try {
       else canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
       return !!extension;
     });
-    await page.getByRole('heading', { name: '训练画面已中断' }).waitFor();
+    await page.getByRole('heading', { name: '3D display interrupted' }).waitFor();
     assert.equal(await page.locator('#pause-button').isDisabled(), true);
     const lost = await record(page);
     assert.equal(current(lost).invalidReason, 'webgl_lost');
@@ -228,7 +228,7 @@ try {
       await page.clock.runFor(1650);
     }
     await page.locator('#download-unsaved').waitFor();
-    assert.match(await page.locator('#result-save-state').textContent(), /尚未保存/);
+    assert.match(await page.locator('#result-save-state').textContent(), /not saved/);
     const [fullDownload] = await Promise.all([page.waitForEvent('download'), page.locator('#download-unsaved').click()]);
     const unsaved = JSON.parse(await readFile(await fullDownload.path(), 'utf8'));
     assert.equal(unsaved.completed, true);

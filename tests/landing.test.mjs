@@ -5,7 +5,7 @@ import test from 'node:test';
 const html = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
 const app = await readFile(new URL('../dist/app.js', import.meta.url), 'utf8');
 const visible = html.replace(/\sstyle="[^"]*"/g, '');
-const forbidden = [/120\s*\+/, /(^|[^\d])40\s*%/, /(^|[^\d])52\s*%/, /(^|[^\d])99\s*%/, /NASA/, /曼联/, /Manchester United/, /68\s*cm/, /官方等值/, /兼容/];
+const forbidden = [/120\s*\+/, /(^|[^\d])40\s*%/, /(^|[^\d])52\s*%/, /(^|[^\d])99\s*%/, /NASA/, /Manchester United/, /68\s*cm/, /official equivalence/i, /scores are interchangeable/i];
 
 test('the product home leads into the existing trainer', () => {
   assert.match(html, /id="landing"/);
@@ -15,15 +15,15 @@ test('the product home leads into the existing trainer', () => {
   assert.match(html, /data-page="history"/);
   assert.match(html, /data-page="plan"/);
   assert.match(html, /data-page="guide"/);
-  assert.match(app, /home: '产品介绍'/);
+  assert.match(app, /home: 'routeHome'/);
   assert.match(app, /location\.hash\.slice\(1\) \|\| 'home'/);
   assert.match(app, /setShell\(next !== 'home'\)/);
 });
 
 test('the visible home does not borrow another product’s statistics or claim equivalence', () => {
   for (const pattern of forbidden) assert.doesNotMatch(visible, pattern);
-  assert.match(html, /不是 NeuroTracker \/ NeuroTrackerX 官方分数/);
-  assert.match(html, /也不能与其成绩互换/);
-  assert.match(html, /不是综合认知分数/);
-  assert.match(html, /可靠性、效度和常模|真人信度、效度与常模/);
+  assert.match(html, /not an official NeuroTracker or NeuroTrackerX score/);
+  assert.match(html, /not interchangeable with those results/);
+  assert.match(html, /own relative scale/);
+  assert.match(html, /reliability, validity and (?:population )?norms/);
 });

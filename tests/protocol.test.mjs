@@ -101,7 +101,7 @@ test('assessment needs both minimum valid trials and reversals, capped at 60', (
   assert.equal(run.summary.stable, false);
   assert.equal(run.summary.score, null);
   assert.equal(run.summary.speedEstimate, null);
-  assert.match(run.summary.qualityReason, /反转|上下限/);
+  assert.match(run.summary.qualityReason, /reversals|bounds/);
   assert.deepEqual(advanceStaircase(run.state, false), run.state);
 });
 
@@ -142,10 +142,10 @@ test('summary excludes invalid attempts and refuses boundary or inconsistent sta
   const touching = summarizeAssessment(trials, { ...run.state, boundaryHits: 4 });
   assert.equal(touching.stable, false);
   assert.equal(touching.score, null);
-  assert.match(touching.qualityReason, /上下限/);
+  assert.match(touching.qualityReason, /speed bounds/);
   const inconsistent = summarizeAssessment(trials, { ...run.state, validTrials: 1 });
   assert.equal(inconsistent.stable, false);
-  assert.match(inconsistent.qualityReason, /不一致/);
+  assert.match(inconsistent.qualityReason, /inconsistent/);
   assert.equal(summarizeAssessment([]).score, null);
 });
 

@@ -30,7 +30,7 @@ async function exportFile(action) {
 try {
   await page.clock.install({ time: new Date('2026-11-26T08:00:00Z') });
   await page.goto(baseUrl + '/#dashboard');
-  await page.getByRole('heading', { name: '每一次专注，都算数。' }).waitFor();
+  await page.getByRole('heading', { name: 'Training overview' }).waitFor();
   await page.evaluate(() => localStorage.setItem('focus-tracker.v1', JSON.stringify({ version: 1, settings: { targets: 4, trials: 20, speed: 0.8, trackingSeconds: 8 }, plan: { startDate: '2026-11-23', weeklyGoal: 6 }, sessions: [{ id: 'legacy-preservation-test', finishedAt: '2026-11-25T12:00:00Z', durationSeconds: 360, completed: true, settings: { targets: 4, trials: 20, speed: 0.8, trackingSeconds: 8 }, summary: { score: 0.731, accuracy: 50, totalTrials: 20, correctTrials: 10, totalHits: 60, totalTargets: 80 }, trials: Array.from({ length: 20 }, (_, index) => ({ speed: 0.8, correct: index % 2 === 0, hits: index % 2 === 0 ? 4 : 2, targetCount: 4 })), note: '旧记录保留' }] })));
   await page.reload();
   await page.locator('#main-content .week-panel [data-action="quick"]').click();
@@ -39,11 +39,11 @@ try {
   await page.screenshot({ path: fileURLToPath(new URL('v2-practice.png', output)), fullPage: true });
   await page.locator('#start-button').click();
   await page.clock.runFor(600);
-  assert.match(await page.locator('#phase-label').textContent(), /记住 2/);
+  assert.match(await page.locator('#phase-label').textContent(), /Remember 2/);
   const oldSeed = (await active()).trials[0].seed;
   await page.locator('#pause-button').click();
   await page.clock.runFor(15000);
-  assert.match(await page.locator('#phase-label').textContent(), /已暂停/);
+  assert.match(await page.locator('#phase-label').textContent(), /Paused/);
   await page.locator('#resume-button').click();
   const resumed = await active();
   assert.equal(resumed.trials[0].valid, false);
@@ -51,13 +51,13 @@ try {
   assert.equal(resumed.trials.at(-1).speed, resumed.trials[0].speed);
   for (let trial = 0; trial < 5; trial++) {
     await page.clock.runFor(7700);
-    assert.match(await page.locator('#phase-label').textContent(), /请选择/);
+    assert.match(await page.locator('#phase-label').textContent(), /Select the original/);
     assert.equal(await page.locator('#main-content [data-label-ball]').count(), 8);
     if (trial === 0) await page.screenshot({ path: fileURLToPath(new URL('v2-recall.png', output)), fullPage: true });
     await answer(trial % 2 === 0);
     await page.clock.runFor(1600);
   }
-  await page.getByRole('heading', { name: '完成了一次专注练习。' }).waitFor();
+  await page.getByRole('heading', { name: 'Practice session complete.' }).waitFor();
   let data = await saved();
   const practice = data.sessions.at(-1);
   assert.equal(practice.completed, true);
@@ -87,12 +87,12 @@ try {
   await page.clock.runFor(600);
   for (let trial = 0; trial < 30; trial++) {
     await page.clock.runFor(10200);
-    assert.match(await page.locator('#phase-label').textContent(), /请选择/);
+    assert.match(await page.locator('#phase-label').textContent(), /Select the original/);
     await answer(trial % 2 === 0);
     await page.clock.runFor(1600);
     if ((trial + 1) % 5 === 0) console.log(`assessment ${trial + 1}/30 valid rounds`);
   }
-  await page.getByRole('heading', { name: '本次达到实验协议的估计条件。' }).waitFor();
+  await page.getByRole('heading', { name: 'This session met the estimate rules.' }).waitFor();
   data = await saved();
   const assessment = data.sessions.at(-1);
   assert.equal(assessment.mode, 'assessment');

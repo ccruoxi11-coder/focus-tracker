@@ -21,7 +21,7 @@ async function create(locale = 'zh', options = {}, noWebGL = false, saveData = f
     Object.defineProperty(navigator, 'connection', { configurable: true,
       value: Object.assign(new EventTarget(), { saveData, effectiveType: saveData ? '2g' : '4g' }) });
     localStorage.setItem('focus-lab.tour', 'seen');
-    localStorage.setItem('focus-lab.locale', locale);
+    if (locale) localStorage.setItem('focus-lab.locale', locale);
     window.__recordWrites = 0;
     const originalSet = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) { if (key === 'focus-tracker.v1') window.__recordWrites++; return originalSet.call(this, key, value); };
@@ -297,10 +297,9 @@ try {
   await page.waitForFunction(() => document.querySelector('#focus-film').dataset.chapter === '2');
   await page.locator('[data-story-step="0"]').click();
   await page.waitForFunction(() => document.querySelector('#focus-film').dataset.chapter === '0');
-  const chineseTitle = await page.locator('#film-title').innerText();
-  await page.locator('#landing .lang-toggle').click();
-  await page.waitForFunction(() => document.documentElement.lang === 'en');
-  assert.notEqual(await page.locator('#film-title').innerText(), chineseTitle);
+  assert.match(await page.locator('#film-title').innerText(), /From structure\s+to focus/i);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  assert.equal(await page.locator('#landing .lang-toggle').count(), 0);
 
   const watch = page.locator('#focus-film [data-story-watch]');
   await watch.click();
@@ -404,7 +403,7 @@ try {
   await noRecords(slow.page);
   await slow.context.close();
 
-  const pending = await create();
+  const pending = await create(null);
   let releaseScene;
   const hold = new Promise(resolve => { releaseScene = resolve; });
   const requested = pending.page.waitForRequest('**/film-scene.js*');
@@ -429,6 +428,8 @@ try {
   const noJS = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 568 } });
   const staticPage = await noJS.newPage();
   await staticPage.goto(base);
+  assert.equal(await staticPage.locator('html').getAttribute('lang'), 'en');
+  assert.doesNotMatch(await staticPage.locator('body').innerText(), /\p{Script=Han}/u);
   const staticPoster = staticPage.locator('[data-card="0"] .film-poster');
   await staticPoster.evaluate(img => img.decode());
   assert.ok(await staticPoster.isVisible(), 'HTML and CSS alone must show the first exhibit');
@@ -438,7 +439,7 @@ try {
 
   assert.deepEqual(errors, []);
   assert.deepEqual(missing, []);
-  const result = { passed: true, chrome: browser.version(), layouts, frames, video: metadata, tests: '15 responsive and touch layouts; two exposed eight-pixel rims, incoming card overlap, 96% retreat and bounded poster parallax; stable hitbox on touch compression and release; live slow and fast touch scroll, reversal and repeated selection; shared canvas and language switch; click-only film, captions, seeking and HTTP range; route and visibility cleanup; static HTML cover, reduced motion, data saver and no-WebGL fallbacks; no presentation records; scored-round smoke test' };
+  const result = { passed: true, chrome: browser.version(), layouts, frames, video: metadata, tests: '15 responsive and touch layouts; two exposed eight-pixel rims, incoming card overlap, 96% retreat and bounded poster parallax; stable hitbox on touch compression and release; live slow and fast touch scroll, reversal and repeated selection; shared canvas and English with a saved legacy language; click-only film, captions, seeking and HTTP range; route and visibility cleanup; static HTML cover, reduced motion, data saver and no-WebGL fallbacks; no presentation records; scored-round smoke test' };
   await writeFile(new URL('report.json', output), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
 } catch (error) {

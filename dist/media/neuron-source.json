@@ -46,5 +46,5 @@
     "rebuild": "python scripts/prepare-neuron.py --reference"
   },
   "changes": "FocusLab repacked every coordinate, radius, type and parent edge in the standardized SWC into JSON. Parent references were converted to zero-based array indices; the root uses -1. The camera, colours, display thickness and progressive branch reveal are exhibition choices. Only the traced morphology is experimental data.",
-  "说明": "雌性大鼠海马 CA1 锥体神经元，树突完整，轴突部分重建。原始追踪提供静态结构，分支渐显为展示动画。"
+  "note": "Female rat hippocampal CA1 pyramidal neuron with traced dendrites and a partially reconstructed axon. The tracing is static. Branches appear progressively in the exhibition animation."
 }

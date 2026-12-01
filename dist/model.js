@@ -1,11 +1,11 @@
 export const STORAGE_KEY = 'focus-tracker.v1';
 
 const DEFAULT_SETTINGS = Object.freeze({ targets: 4, trials: 20, speed: 0.8, trackingSeconds: 8 });
-const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const PHASES = [
-  { index: 1, title: '建立坐姿基础', detail: '先在舒适坐姿中熟悉追踪。保持屏幕距离与训练模式一致。' },
-  { index: 2, title: '巩固稳定追踪', detail: '继续坐姿训练。双脚站立是可选附加任务，能稳定控制时再尝试。' },
-  { index: 3, title: '保持训练节奏', detail: '继续坐姿训练。平衡任务为可选项，可随时回到坐姿，不必按日期强行进阶。' }
+  { index: 1, title: 'Build a seated foundation', detail: 'Get comfortable tracking while seated. Keep the viewing distance and mode consistent.' },
+  { index: 2, title: 'Develop steady tracking', detail: 'Continue seated practice. Standing on both feet is optional and should feel steady.' },
+  { index: 3, title: 'Maintain your routine', detail: 'Continue seated practice. Balance tasks are optional. Return to sitting at any time and progress at your own pace.' }
 ];
 
 function copy(value) {
@@ -14,7 +14,7 @@ function copy(value) {
 
 function validDate(value) {
   const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
-  if (!Number.isFinite(date.getTime())) throw new Error('日期无效，请重新选择。');
+  if (!Number.isFinite(date.getTime())) throw new Error('Choose a valid date.');
   return date;
 }
 
@@ -26,9 +26,9 @@ export function dateKey(value = new Date()) {
 }
 
 function parseDateKey(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('计划开始日期无效。');
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('Choose a valid plan start date.');
   const date = new Date(value + 'T12:00:00');
-  if (!Number.isFinite(date.getTime()) || dateKey(date) !== value) throw new Error('计划开始日期无效。');
+  if (!Number.isFinite(date.getTime()) || dateKey(date) !== value) throw new Error('Choose a valid plan start date.');
   return date;
 }
 
@@ -51,57 +51,57 @@ export function defaultData() {
 
 function settingNumber(value, name) {
   if (typeof value === 'string' && value.trim() !== '') value = Number(value);
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${name}需填写有效数字。`);
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${name} must be a valid number.`);
   return value;
 }
 
 export function normalizeSettings(input) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('训练设置无效。');
-  const targets = settingNumber(input.targets, '目标数量');
-  const trials = settingNumber(input.trials, '训练轮数');
-  const speed = settingNumber(input.speed, '起始速度');
-  const trackingSeconds = settingNumber(input.trackingSeconds, '追踪时长');
-  if (!Number.isInteger(targets) || targets < 2 || targets > 4) throw new Error('目标数量请选择2至4个。');
-  if (![5, 20].includes(trials)) throw new Error('训练轮数请选择5轮或20轮。');
-  if (speed < 0.1 || speed > 4) throw new Error('起始速度请选择0.1至4之间的数值。');
-  if (![5, 8, 12].includes(trackingSeconds)) throw new Error('追踪时长请选择5、8或12秒。');
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid practice settings.');
+  const targets = settingNumber(input.targets, 'Target count');
+  const trials = settingNumber(input.trials, 'Round count');
+  const speed = settingNumber(input.speed, 'Starting speed');
+  const trackingSeconds = settingNumber(input.trackingSeconds, 'Tracking time');
+  if (!Number.isInteger(targets) || targets < 2 || targets > 4) throw new Error('Choose 2 to 4 targets.');
+  if (![5, 20].includes(trials)) throw new Error('Choose 5 or 20 rounds.');
+  if (speed < 0.1 || speed > 4) throw new Error('Choose a starting speed from 0.1 to 4.');
+  if (![5, 8, 12].includes(trackingSeconds)) throw new Error('Choose 5, 8 or 12 seconds of tracking.');
   return { targets, trials, speed, trackingSeconds };
 }
 
 function normalizeData(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('本机记录格式无法识别，请先导出或保留原记录。');
-  if (value.version !== undefined && value.version !== 1) throw new Error('本机记录来自其他版本，请保留原记录。');
-  if (value.sessions !== undefined && !Array.isArray(value.sessions)) throw new Error('训练记录列表格式无效，请保留原记录。');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Unknown local data format. Export a backup or preserve the original records.');
+  if (value.version !== undefined && value.version !== 1) throw new Error('These records use a different version. Please preserve the original records.');
+  if (value.sessions !== undefined && !Array.isArray(value.sessions)) throw new Error('Invalid session list. Please preserve the original records.');
   const defaults = defaultData();
   const settings = normalizeSettings({ ...defaults.settings, ...value.settings });
   const plan = { ...defaults.plan, ...value.plan };
   parseDateKey(plan.startDate);
-  plan.weeklyGoal = settingNumber(plan.weeklyGoal, '每周目标');
-  if (!Number.isInteger(plan.weeklyGoal) || plan.weeklyGoal < 1 || plan.weeklyGoal > 28) throw new Error('每周训练目标请选择1至28次。');
+  plan.weeklyGoal = settingNumber(plan.weeklyGoal, 'Weekly goal');
+  if (!Number.isInteger(plan.weeklyGoal) || plan.weeklyGoal < 1 || plan.weeklyGoal > 28) throw new Error('Choose between 1 and 28 sessions per week.');
   const sessions = value.sessions || [];
   if (sessions.some(session => !session || typeof session !== 'object' || Array.isArray(session))) {
-    throw new Error('部分训练记录格式无效，请保留原记录。');
+    throw new Error('Some sessions have an invalid format. Please preserve the original records.');
   }
   return { ...copy(value), version: 1, settings, plan, sessions: copy(sessions) };
 }
 
 export function loadData(storage = globalThis.localStorage) {
-  if (!storage || typeof storage.getItem !== 'function') throw new Error('本机存储不可用，请检查浏览器设置。');
+  if (!storage || typeof storage.getItem !== 'function') throw new Error('Local storage is unavailable. Check your browser settings.');
   let saved;
   try { saved = storage.getItem(STORAGE_KEY); }
-  catch (error) { throw new Error('无法读取本机训练记录，请检查浏览器存储权限。'); }
+  catch (error) { throw new Error('Cannot read local records. Check your browser storage permissions.'); }
   if (saved === null || saved === undefined || saved === '') return defaultData();
   let value;
   try { value = JSON.parse(saved); }
-  catch (error) { throw new Error('本机训练记录无法读取，请保留原记录并检查备份。'); }
+  catch (error) { throw new Error('Cannot read local records. Please preserve the original records and check your backup.'); }
   return normalizeData(value);
 }
 
 export function saveData(data, storage = globalThis.localStorage) {
-  if (!storage || typeof storage.setItem !== 'function') throw new Error('本机存储不可用，请检查浏览器设置。');
+  if (!storage || typeof storage.setItem !== 'function') throw new Error('Local storage is unavailable. Check your browser settings.');
   const normalized = normalizeData(data);
   try { storage.setItem(STORAGE_KEY, JSON.stringify(normalized)); }
-  catch (error) { throw new Error('保存失败，请检查浏览器存储空间后重试。'); }
+  catch (error) { throw new Error('Save failed. Check the available browser storage and try again.'); }
   return normalized;
 }
 
@@ -120,7 +120,7 @@ export function appendSession(session, storage = globalThis.localStorage) {
 function validateSessionRecord(session) {
   if (!session || typeof session !== 'object' || Array.isArray(session)
     || typeof session.id !== 'string' || !session.id.trim() || session.id.length > 150) {
-    throw new Error('训练记录编号无效。');
+    throw new Error('Invalid session ID.');
   }
 }
 
@@ -136,9 +136,9 @@ export function upsertSession(session, storage = globalThis.localStorage) {
 }
 
 export function adjustSpeed(current, correct, trialIndex) {
-  const speed = settingNumber(current, '当前速度');
+  const speed = settingNumber(current, 'Current speed');
   if (speed < 0.1 || speed > 4 || typeof correct !== 'boolean' || !Number.isInteger(trialIndex) || trialIndex < 0) {
-    throw new Error('调速参数无效。');
+    throw new Error('Invalid speed adjustment settings.');
   }
   // This is this app's simplified adaptation rule, not NeuroTracker's threshold algorithm.
   const multiplier = trialIndex < 5 ? 1.15 : trialIndex < 10 ? 1.1 : 1.05;
@@ -147,11 +147,11 @@ export function adjustSpeed(current, correct, trialIndex) {
 }
 
 export function summarizeSession(trials) {
-  if (!Array.isArray(trials)) throw new Error('训练轮次记录无效。');
+  if (!Array.isArray(trials)) throw new Error('Invalid trial record.');
   const explicitlyInvalid = trial => trial.valid === false || trial.status === 'invalid'
     || (typeof trial.invalidReason === 'string' ? trial.invalidReason.trim().length > 0 : !!trial.invalidReason);
   const validTrials = trials.filter(trial => {
-    if (!trial || typeof trial !== 'object' || Array.isArray(trial)) throw new Error('训练轮次记录无效。');
+    if (!trial || typeof trial !== 'object' || Array.isArray(trial)) throw new Error('Invalid trial record.');
     return !explicitlyInvalid(trial) && typeof trial.correct === 'boolean';
   });
   const invalidTrials = trials.filter(explicitlyInvalid).length;
@@ -160,12 +160,12 @@ export function summarizeSession(trials) {
     return { score: null, accuracy: 0, totalTrials: 0, correctTrials: 0, peakSpeed: null, totalHits: 0, totalTargets: 0, hitRate: 0, ...counts };
   }
   const normalized = validTrials.map(trial => {
-    const speed = settingNumber(trial.speed, '轮次速度');
-    if (speed < 0.1 || speed > 4) throw new Error('训练轮次数据无效。');
-    const targetCount = settingNumber(trial.targetCount, '目标数量');
-    const hits = settingNumber(trial.hits, '命中数量');
+    const speed = settingNumber(trial.speed, 'Trial speed');
+    if (speed < 0.1 || speed > 4) throw new Error('Invalid trial data.');
+    const targetCount = settingNumber(trial.targetCount, 'Target count');
+    const hits = settingNumber(trial.hits, 'Number of hits');
     if (!Number.isInteger(targetCount) || targetCount < 1 || targetCount > 8 || !Number.isInteger(hits) || hits < 0 || hits > targetCount) {
-      throw new Error('训练轮次命中数量无效。');
+      throw new Error('Invalid number of hits in this round.');
     }
     return { speed, correct: trial.correct, targetCount, hits };
   });

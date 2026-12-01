@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
-import { advanceWorld, createWorld, setWorldSpeed, validateSpeed, worldSnapshot } from './physics.js?v=2.0.0';
-import { layoutLabels } from './presentation.js?v=2.0.0';
+import { advanceWorld, createWorld, setWorldSpeed, validateSpeed, worldSnapshot } from './physics.js?v=10';
+import { layoutLabels } from './presentation.js?v=10';
 
 const PHASES = ['idle', 'identify', 'track', 'recall', 'feedback'];
 const COLORS = {
@@ -15,9 +15,9 @@ const COLORS = {
 
 function validatedIds(values, name) {
   if (!Array.isArray(values) || values.some(value => !Number.isInteger(value) || value < 0 || value > 7)) {
-    throw new TypeError(name + '需为 0 至 7 的球体编号数组。');
+    throw new TypeError(name + ' must be an array of sphere IDs from 0 to 7.');
   }
-  if (new Set(values).size !== values.length) throw new TypeError(name + '不能重复。');
+  if (new Set(values).size !== values.length) throw new TypeError(name + ' cannot contain duplicate IDs.');
   return values.slice();
 }
 
@@ -62,7 +62,7 @@ function ringTexture() {
 
 export class TrackingEngine {
   constructor(container, { onState = () => {}, onSelection = () => {}, onError = () => {}, onFrame = () => {}, onGeometryChange = () => {} } = {}) {
-    if (!(container instanceof HTMLElement)) throw new TypeError('请提供训练画面容器。');
+    if (!(container instanceof HTMLElement)) throw new TypeError('A training viewport is required.');
     this.container = container;
     this.onState = onState;
     this.onSelection = onSelection;
@@ -100,7 +100,7 @@ export class TrackingEngine {
       this.renderer.toneMappingExposure = 1.25;
       this.canvas = this.renderer.domElement;
       this.canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;';
-      this.canvas.setAttribute('aria-label', '三维多目标追踪训练画面。回忆阶段可点击球体或使用下方编号选择。');
+      this.canvas.setAttribute('aria-label', '3D multiple-object tracking. During recall, select spheres in the arena or use the numbered buttons below.');
       container.appendChild(this.canvas);
       this.addRoom();
       this.addBalls();
@@ -110,7 +110,7 @@ export class TrackingEngine {
       this.contextLost = event => {
         event.preventDefault();
         this.stop();
-        this.onError(new Error('三维画面暂时中断，请重新载入后继续训练。'));
+        this.onError(new Error('The 3D view was interrupted. Reload the page to resume training.'));
       };
       this.canvas.addEventListener('pointerdown', this.pointerDown);
       this.canvas.addEventListener('pointerup', this.pointerUp);
@@ -122,7 +122,7 @@ export class TrackingEngine {
       this.start();
     } catch (error) {
       this.destroy();
-      this.onError(new Error('当前浏览器无法显示三维训练画面，请启用硬件加速或使用支持 WebGL 的浏览器。'));
+      this.onError(new Error('The 3D view could not open. Enable hardware acceleration or use a browser with WebGL support.'));
       throw error;
     }
   }
@@ -177,7 +177,7 @@ export class TrackingEngine {
     const namespace = 'http://www.w3.org/2000/svg';
     this.labelOverlay = document.createElement('div');
     this.labelOverlay.className = 'sphere-number-overlay';
-    this.labelOverlay.setAttribute('aria-label', '球体编号');
+    this.labelOverlay.setAttribute('aria-label', 'Sphere numbers');
     this.labelOverlay.setAttribute('role', 'group');
     this.labelOverlay.style.cssText = 'position:absolute;inset:0;z-index:1;pointer-events:none;display:none;overflow:hidden;';
     this.labelLines = document.createElementNS(namespace, 'svg');
@@ -193,7 +193,7 @@ export class TrackingEngine {
       button.type = 'button';
       button.textContent = String(id + 1);
       button.dataset.labelBall = String(id);
-      button.setAttribute('aria-label', `选择${id + 1}号球`);
+      button.setAttribute('aria-label', `Select sphere ${id + 1}`);
       button.style.cssText = 'position:absolute;width:32px;height:32px;padding:0;border:1.5px solid #dae4ec;border-radius:50%;background:#132131ed;color:#fff;font:600 16px Arial,sans-serif;line-height:1;display:grid;place-items:center;pointer-events:auto;box-shadow:0 2px 8px #0008;transform:translate(-50%,-50%);opacity:1;';
       const click = event => {
         event.preventDefault();
@@ -248,7 +248,7 @@ export class TrackingEngine {
   }
 
   newTrial({ targets, speed = this.speed, seed } = {}) {
-    const nextTargets = validatedIds(targets, '目标');
+    const nextTargets = validatedIds(targets, 'Targets');
     validateSpeed(speed);
     const nextSeed = seed === undefined ? Math.floor(Math.random() * 4294967295) : seed;
     this.world = createWorld({ seed: nextSeed, speed });
@@ -261,9 +261,9 @@ export class TrackingEngine {
 
   setStage({ phase = this.phase, targets = this.targets, selected = this.selected, speed = this.speed } = {}) {
     if (this.destroyed) return;
-    if (!PHASES.includes(phase)) throw new TypeError('训练阶段无效。');
-    const nextTargets = validatedIds(targets, '目标');
-    const nextSelected = validatedIds(selected, '选择');
+    if (!PHASES.includes(phase)) throw new TypeError('Invalid training phase.');
+    const nextTargets = validatedIds(targets, 'Targets');
+    const nextSelected = validatedIds(selected, 'Selected sphere IDs');
     validateSpeed(speed);
     if (this.phase !== phase) this.lastFrame = null;
     this.phase = phase;
@@ -278,7 +278,7 @@ export class TrackingEngine {
 
   setSelection(selected) {
     if (this.destroyed) return;
-    this.selected = validatedIds(selected, '选择');
+    this.selected = validatedIds(selected, 'Selected sphere IDs');
     this.syncVisuals();
   }
 

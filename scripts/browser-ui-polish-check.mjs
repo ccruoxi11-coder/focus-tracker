@@ -13,7 +13,9 @@ const layouts = [];
 const phases = [];
 const contexts = [];
 const shot = async (page, name) => {
-  await page.screenshot({ path: fileURLToPath(new URL(name + '.png', output)), fullPage: true });
+  // A full-page capture can resize the active stimulus and invalidate the round.
+  const active = await page.locator('body').evaluate(body => body.classList.contains('is-tracking'));
+  await page.screenshot({ path: fileURLToPath(new URL(name + '.png', output)), fullPage: !active });
   await page.screenshot({ path: fileURLToPath(new URL(name + '-viewport.png', output)) });
 };
 async function newContext(locale = 'zh', options = {}) {
@@ -50,12 +52,13 @@ try {
       await page.setViewportSize({ width, height: width === 1440 ? 1000 : 844 });
       for (const route of ['home', 'dashboard', 'training', 'history', 'plan', 'guide']) {
         await go(page, route);
-        assert.equal(await page.locator('html').getAttribute('lang'), locale === 'en' ? 'en' : 'zh-CN');
+        assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+        assert.doesNotMatch(await page.locator('body').innerText(), /\p{Script=Han}/u, route + ' contains untranslated copy');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${locale}/${width}/${route} overflow`);
         if (width <= 390 && !['home', 'training'].includes(route)) {
           await insideViewport(page, '.sidebar');
           assert.equal(await page.locator(`.sidebar nav [data-page="${route}"]`).getAttribute('aria-current'), 'page');
-          assert.ok((await page.locator(`.sidebar nav [data-page="${route}"] [data-i18n]`).innerText()).length > 0);
+          assert.ok((await page.locator(`.sidebar nav [data-page="${route}"]`).innerText()).length > 0);
         }
         if (route === 'training') {
           assert.equal(await page.locator('#start-button').count(), 1);
@@ -144,7 +147,7 @@ try {
   await reduced.page.locator('#tour-button').click();
   await reduced.page.locator('.driver-popover').waitFor();
   for (let step = 0; step < 3; step++) await reduced.page.locator('.driver-popover-next-btn').click();
-  assert.equal(await reduced.page.locator('.driver-popover-title').innerText(), '怎么选');
+  assert.equal(await reduced.page.locator('.driver-popover-title').innerText(), 'How to answer');
   assert.equal(await reduced.page.locator('body').evaluate(element => element.classList.contains('driver-active')), true);
   assert.equal(await reduced.page.locator('.selection-row').isVisible(), true, 'the guide must reveal the answer example');
   await insideViewport(reduced.page, '.selection-row');
@@ -154,7 +157,7 @@ try {
   await reduced.context.close();
   assert.deepEqual(errors, []);
   assert.deepEqual(missing, []);
-  const report = { passed: true, chrome: browser.version(), layouts, phases, tests: '48 locale/viewport/route layouts; mobile answer dock reachability and stable geometry; real answer persistence; empty-state CTA and filter reset; checkbox interaction; reduced motion; visible answer guide without records; no script or resource errors' };
+  const report = { passed: true, chrome: browser.version(), layouts, phases, tests: '48 saved-language/viewport/route layouts; mobile answer dock reachability and stable geometry; real answer persistence; empty-state CTA and filter reset; checkbox interaction; reduced motion; visible answer guide without records; no script or resource errors' };
   await writeFile(new URL('after-report.json', output), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
 } catch (error) {

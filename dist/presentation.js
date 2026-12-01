@@ -7,7 +7,7 @@ export const FRAME_QUALITY_DEFAULTS = Object.freeze({
 
 export function summarizeFrames(intervals) {
   if (!Array.isArray(intervals) || intervals.some(value => !Number.isFinite(value) || value < 0)) {
-    throw new TypeError('帧间隔需为非负毫秒数数组。');
+    throw new TypeError('Frame intervals must be an array of nonnegative millisecond values.');
   }
   const samples = intervals.filter(value => value > 0);
   const ordered = samples.slice().sort((left, right) => left - right);
@@ -29,13 +29,13 @@ export function summarizeFrames(intervals) {
 export function qualityReason(summary, policy = {}) {
   const limits = { ...FRAME_QUALITY_DEFAULTS, ...policy };
   for (const key of ['maxFrameGapMs', 'minTrackingFps', 'maxOverrunMs']) {
-    if (!Number.isFinite(limits[key]) || limits[key] < 0) throw new TypeError('呈现质量设置无效。');
+    if (!Number.isFinite(limits[key]) || limits[key] < 0) throw new TypeError('Invalid presentation quality settings.');
   }
   const overrunMs = limits.overrunMs ?? 0;
   if (!summary || !Number.isFinite(summary.maxGapMs) || !Number.isFinite(summary.observedFps)
       || !Number.isInteger(summary.intervalCount) || summary.intervalCount < 0
       || !Number.isFinite(overrunMs) || overrunMs < 0) {
-    throw new TypeError('呈现质量记录无效。');
+    throw new TypeError('Invalid presentation quality data.');
   }
   if (summary.maxGapMs > limits.maxFrameGapMs) return 'frame_gap';
   if (overrunMs > limits.maxOverrunMs) return 'phase_overrun';
@@ -49,7 +49,7 @@ export function layoutLabels(points, { width, height, labelSize = 32, gap = 6, p
   if (!Array.isArray(points) || points.some(point => !point || !Number.isFinite(point.x) || !Number.isFinite(point.y))
       || ![width, height, labelSize, gap, padding].every(Number.isFinite)
       || width <= 0 || height <= 0 || labelSize <= 0 || gap < 0 || padding < 0) {
-    throw new TypeError('编号布局数据无效。');
+    throw new TypeError('Invalid sphere-label positions.');
   }
   if (!points.length) return [];
   const size = Math.min(labelSize, Math.max(1, width - padding * 2), Math.max(1, height - padding * 2));

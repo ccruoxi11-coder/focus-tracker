@@ -28,9 +28,9 @@ function canvasTexture(width, height, paint) {
 function studioTexture() {
   const texture = canvasTexture(1024, 512, (ctx, width, height) => {
     const background = ctx.createLinearGradient(0, 0, 0, height);
-    background.addColorStop(0, '#d6dbf9');
-    background.addColorStop(.45, '#fffaff');
-    background.addColorStop(1, '#989ac8');
+    background.addColorStop(0, '#9bbbd0');
+    background.addColorStop(.45, '#edf8ff');
+    background.addColorStop(1, '#405b78');
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, width, height);
     // Soft-box reflections give the physical materials a studio surface.
@@ -48,10 +48,10 @@ function studioTexture() {
 function shadowTexture() {
   return canvasTexture(128, 128, ctx => {
     const gradient = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
-    gradient.addColorStop(0, 'rgba(50,45,112,.36)');
-    gradient.addColorStop(.3, 'rgba(50,45,112,.22)');
-    gradient.addColorStop(.7, 'rgba(50,45,112,.055)');
-    gradient.addColorStop(1, 'rgba(50,45,112,0)');
+    gradient.addColorStop(0, 'rgba(1,5,14,.36)');
+    gradient.addColorStop(.3, 'rgba(1,5,14,.22)');
+    gradient.addColorStop(.7, 'rgba(1,5,14,.055)');
+    gradient.addColorStop(1, 'rgba(1,5,14,0)');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 128, 128);
   });
@@ -61,23 +61,23 @@ function labelTexture(number) {
   return canvasTexture(128, 128, ctx => {
     ctx.beginPath();
     ctx.arc(64, 64, 56, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(252,250,255,.96)';
+    ctx.fillStyle = 'rgba(13,29,47,.96)';
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(82,80,149,.55)';
+    ctx.strokeStyle = 'rgba(135,223,240,.55)';
     ctx.stroke();
     ctx.font = '600 64px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#302b70';
+    ctx.fillStyle = '#eefaff';
     ctx.fillText(String(number), 64, 66);
   });
 }
 
 export function createTrackingScene(renderer) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#ffffff');
-  scene.fog = new THREE.FogExp2('#ffffff', .011);
+  scene.background = new THREE.Color('#091323');
+  scene.fog = new THREE.FogExp2('#091323', .011);
   const camera = new THREE.PerspectiveCamera(34, 1, .1, 150);
   const geometries = new Set();
   const materials = new Set();
@@ -89,11 +89,11 @@ export function createTrackingScene(renderer) {
   const material = item => { materials.add(item); return item; };
   const texture = item => { textures.add(item); return item; };
 
-  scene.add(new THREE.HemisphereLight('#fffaff', '#8383be', 1.15));
+  scene.add(new THREE.HemisphereLight('#edf8ff', '#2e5373', 1.15));
   const key = new THREE.DirectionalLight('#ffffff', 2.7);
   key.position.set(-4, 8, 8);
   scene.add(key);
-  const fill = new THREE.DirectionalLight('#d9d9ff', 1.45);
+  const fill = new THREE.DirectionalLight('#93d9ff', 1.45);
   fill.position.set(5, 3, -4);
   scene.add(fill);
 
@@ -113,7 +113,7 @@ export function createTrackingScene(renderer) {
   const floorY = -2.1;
   const floor = new THREE.Mesh(
     geometry(new THREE.PlaneGeometry(120, 120)),
-    material(new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }))
+    material(new THREE.MeshBasicMaterial({ color: '#091323', toneMapped: false }))
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = floorY;
@@ -122,7 +122,7 @@ export function createTrackingScene(renderer) {
   const roomShape = new THREE.BoxGeometry(7.35, 4.05, 3.3);
   const room = new THREE.LineSegments(
     geometry(new THREE.EdgesGeometry(roomShape)),
-    material(new THREE.LineBasicMaterial({ color: '#8188cb', transparent: true, opacity: .65 }))
+    material(new THREE.LineBasicMaterial({ color: '#5189aa', transparent: true, opacity: .65 }))
   );
   roomShape.dispose();
   room.position.y = -.075;
@@ -139,14 +139,14 @@ export function createTrackingScene(renderer) {
   }
   const gridGeometry = geometry(new THREE.BufferGeometry());
   gridGeometry.setAttribute('position', new THREE.Float32BufferAttribute(gridPositions, 3));
-  scene.add(new THREE.LineSegments(gridGeometry, material(new THREE.LineBasicMaterial({ color: '#949bd7', transparent: true, opacity: .35 }))));
+  scene.add(new THREE.LineSegments(gridGeometry, material(new THREE.LineBasicMaterial({ color: '#327495', transparent: true, opacity: .35 }))));
 
   const sphereGeometry = geometry(new THREE.SphereGeometry(1, 32, 24));
   const haloGeometry = geometry(new THREE.TorusGeometry(1.22, .016, 6, 64));
   const shadowGeometry = geometry(new THREE.PlaneGeometry(1, 1));
   const shadowMap = texture(shadowTexture());
-  const neutral = new THREE.Color('#4c5bc7');
-  const accent = new THREE.Color('#d5dcff');
+  const neutral = new THREE.Color('#4d779a');
+  const accent = new THREE.Color('#ffab1c');
   const balls = LAYOUT.map((entry, id) => {
     const [x, y, z, radius] = entry;
     const body = new THREE.Mesh(sphereGeometry, material(new THREE.MeshPhysicalMaterial({
@@ -155,7 +155,7 @@ export function createTrackingScene(renderer) {
     })));
     body.scale.setScalar(radius);
     const ring = new THREE.Mesh(haloGeometry, material(new THREE.MeshBasicMaterial({
-      color: '#3736a0', transparent: true, opacity: 0, depthWrite: false
+      color: '#ffd278', transparent: true, opacity: 0, depthWrite: false
     })));
     ring.scale.setScalar(radius);
     const shadow = new THREE.Mesh(shadowGeometry, material(new THREE.MeshBasicMaterial({
@@ -190,7 +190,7 @@ export function createTrackingScene(renderer) {
   const grainPositions = new THREE.Float32BufferAttribute(new Float32Array(seeds.length * 3), 3);
   grainGeometry.setAttribute('position', grainPositions);
   const grains = new THREE.Points(grainGeometry, material(new THREE.PointsMaterial({
-    color: '#5662c4', size: .045, transparent: true, depthWrite: false
+    color: '#5eddf5', size: .045, transparent: true, depthWrite: false
   })));
   grains.frustumCulled = false;
   scene.add(grains);
