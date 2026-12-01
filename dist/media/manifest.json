@@ -1,0 +1,30 @@
+{
+  "source": "Original Focus Lab Three.js presentation scene. Not a real training session or a user result.",
+  "scene": "../film-scene.js",
+  "license": "Project-authored presentation assets; Three.js MIT attribution remains in dist/vendor/THREE-LICENSE.txt.",
+  "video": {
+    "duration": 12.001567,
+    "width": 960,
+    "height": 720,
+    "mime": "video/mp4",
+    "played": true
+  },
+  "files": [
+    {
+      "file": "focus-identify.webp",
+      "bytes": 25450
+    },
+    {
+      "file": "focus-track.webp",
+      "bytes": 18270
+    },
+    {
+      "file": "focus-recall.webp",
+      "bytes": 28316
+    },
+    {
+      "file": "focus-demo.mp4",
+      "bytes": 2258542
+    }
+  ]
+}

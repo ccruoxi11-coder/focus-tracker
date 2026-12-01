@@ -4,8 +4,10 @@ import { openReplay } from './replay.js?v=2.0.3';
 import { exportTrialTSV, exportEventTSV, exportDataDictionary } from './protocol.js?v=2.0.0';
 import { t, getLocale, setLocale, applyStatic } from './i18n.js?v=1';
 import { destroyTour } from './tour.js?v=2';
+import { createHomeFilm } from './home-film.js?v=4.0.0';
 
 const main = document.querySelector('#main-content');
+const homeFilm = createHomeFilm(document.querySelector('#focus-film'), { loadMotion });
 const labels = { home: '产品介绍', dashboard: '训练总览', training: '追踪训练', history: '成绩记录', plan: '90 天计划', guide: '训练指南', result: '本次成绩' };
 const playIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.5v13l10-6.5z"/></svg>';
 let data;
@@ -338,6 +340,7 @@ function navigate(next) {
   if (trainingView?.active && next !== route) { history.replaceState(null, '', '#' + route); askLeave(next); return; }
   stopPageMotion();
   destroyTour();
+  homeFilm.stop();
   replay?.close(); replay = null;
   if (trainingView) { trainingView.destroy(); trainingView = null; }
   document.body.classList.remove('is-tracking');
@@ -350,7 +353,7 @@ function navigate(next) {
     if (link.dataset.page === next) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
   setShell(next !== 'home');
-  if (next === 'home') { window.scrollTo(0, 0); updateMobileAction(next); enterPage(document.querySelector('#landing-top')); return; }
+  if (next === 'home') { window.scrollTo(0, 0); updateMobileAction(next); homeFilm.start(); return; }
   try { if (!storageError) data = loadData(); } catch (error) { storageError = error.message; }
   ({ dashboard: renderDashboard, training: renderTraining, history: renderHistory, plan: renderPlan, guide: renderGuide, result: renderResult })[next]();
   window.scrollTo(0, 0);

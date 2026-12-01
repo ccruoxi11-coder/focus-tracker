@@ -21,7 +21,7 @@ try {
   await home();
   assert.equal(await page.locator('.app-shell').isVisible(), false);
   await shot('home-desktop');
-  const colors = await page.evaluate(() => Object.fromEntries(['.landing-scoring p', '.landing-sub', '.landing-steps p', '.landing-cards p', '.landing-note'].map(selector => [selector, getComputedStyle(document.querySelector(selector)).color])));
+  const colors = await page.evaluate(() => Object.fromEntries(['.landing-scoring p', '.landing-sub', '.landing-steps p', '.landing-cards p', '.film-caption'].map(selector => [selector, getComputedStyle(document.querySelector(selector)).color])));
   await page.locator('#landing [data-scroll="scoring"]').click();
   assert.ok(await page.locator('#scoring').isVisible());
   await page.locator('#scoring [data-page="guide"]').click();

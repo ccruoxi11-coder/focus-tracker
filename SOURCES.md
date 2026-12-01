@@ -60,6 +60,12 @@ webcrack 的 [README](https://github.com/j4k0xb/webcrack/blob/163192db78d1953991
 
 官网网页、公开脚本和用户截图作为功能研究材料，未将其品牌素材、宣传成绩或专有程序加入产品分发目录。本版本实现普通屏幕透视 3D，未实现其双目立体显示或验证其完整评分算法。v2 的候选测评不是对商业品牌官方阈值算法的还原。
 
+## 首页原创媒体
+
+首页滚动场景由本项目的 `dist/film-scene.js` 独立生成，未使用参考网站的人物、品牌图片或视频。三张 WebP 与十二秒 MP4 由 `scripts/render-home-media.mjs` 从同一场景渲染和录制，来源及媒体参数保存在 `dist/media/manifest.json`。Three.js 的 MIT 许可继续保留于 `dist/vendor/THREE-LICENSE.txt`。
+
+该场景用于解释识别、追踪和选择流程，不记录用户成绩，也不替代正式训练的物理、阶段时长或评分协议。
+
 ## 用户提供的 90 天手册
 
 来源为用户附件 [NeuroTracker-everyday-focus-90-Day-Playbook.pdf](<G:/WeChatData/xwechat_files/wxid_wj500xrutzhv22_b405/msg/file/2026-11/NeuroTracker-everyday-focus-90-Day-Playbook.pdf>)，原件未随项目分发。
