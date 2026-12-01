@@ -1,12 +1,15 @@
-import { loadData, saveData, defaultData, getPlan, getStats, dateKey, sessionSummary } from './model.js?v=2.0.0';
-import { TrainingView } from './training-ui.js?v=2.1.2';
-import { openReplay } from './replay.js?v=2.0.3';
-import { exportTrialTSV, exportEventTSV, exportDataDictionary } from './protocol.js?v=2.0.0';
-import { t, getLocale, setLocale, applyStatic } from './i18n.js?v=1';
-import { destroyTour } from './tour.js?v=2';
+import { STORAGE_KEY, loadData, defaultData, getPlan, getStats, dateKey, sessionSummary } from './model.js?v=12';
+import { createLocalWriter, mergeEditedFields } from './local-writes.js?v=12';
+import { REASONS } from './session.js?v=12';
+import { TrainingView } from './training-ui.js?v=12';
+import { openReplay } from './replay.js?v=11';
+import { exportTrialTSV, exportEventTSV, exportDataDictionary, trialStatus } from './protocol.js?v=12';
+import { t, applyStatic } from './i18n.js?v=10';
+import { destroyTour } from './tour.js?v=10';
+import { createHomeFilm } from './home-film.js?v=11';
 
 const main = document.querySelector('#main-content');
-const labels = { home: '产品介绍', dashboard: '训练总览', training: '追踪训练', history: '成绩记录', plan: '90 天计划', guide: '训练指南', result: '本次成绩' };
+const homeFilm = createHomeFilm(document.querySelector('#focus-film'), { loadMotion });
 const playIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.5v13l10-6.5z"/></svg>';
 let data;
 let storageError = '';
@@ -16,19 +19,30 @@ let trainingView = null;
 let savedResult = null;
 let replay = null;
 const unsavedRecords = new Map();
+const writer = createLocalWriter();
+let finalSavePending = false;
 let leavingFor = null;
 let toastTimer;
 let pageMotion = null;
 let returnFocus = null;
+let primaryObserver = null;
 const routeKeys = { home: 'routeHome', dashboard: 'routeDashboard', training: 'routeTraining', history: 'routeHistory', plan: 'routePlan', guide: 'routeGuide', result: 'routeResult' };
-function L(zhText, enText) { return getLocale() === 'en' ? enText : zhText; }
 function reducedMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
 function escape(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  return text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+function measurement(value, suffix = '') {
+  const number = typeof value === 'string' && value.trim() ? Number(value) : value;
+  return Number.isFinite(number) ? String(number) + suffix : '—';
 }
 function fixed(value) { return Number.isFinite(value) ? value.toFixed(2) : '—'; }
-function formatDate(value) { return new Date(value).toLocaleString(getLocale() === 'en' ? 'en-US' : 'zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }); }
+function formatDate(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '—';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+}
 function notice(message) { return message ? `<div class="notice error" role="alert">${escape(message)}</div>` : ''; }
 function toast(message) {
   const element = document.querySelector('#toast');
@@ -37,10 +51,9 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { element.hidden = true; }, 3500);
 }
-function persist(next) {
-  if (storageError) throw new Error('已有记录读取失败，请先导出或检查浏览器存储后重试。');
-  saveData(next);
-  data = next;
+async function persist(change) {
+  data = await writer.update(change);
+  storageError = '';
 }
 function freshData() {
   if (storageError) throw new Error(storageError);
@@ -54,7 +67,7 @@ function ballArtwork() {
   return `<div class="hero-balls" aria-hidden="true"><div class="hero-box"></div>${balls.map(([left,top,size]) => `<i class="hero-ball" style="left:${left}%;top:${top}%;width:${size}px;height:${size}px"></i>`).join('')}<span class="hero-cross">+</span></div>`;
 }
 function chart(sessions, id = '') {
-  if (!sessions.length) return `<div class="chart-empty"><strong>${L('你的第一条成长曲线，从这里开始', 'Your first curve starts here')}</strong><p>${L('完成练习或测评后，在相同条件下查看速度变化', 'After a saved session, matching conditions appear here.')}</p></div>`;
+  if (!sessions.length) return `<div class="chart-empty"><strong>Your first curve starts here</strong><p>After a saved session, matching conditions appear here.</p><button class="button secondary small" data-action="quick">Try 5 rounds</button></div>`;
   const values = sessions.slice(-12).map(item => ({ ...item, score: item.score ?? item.summary?.score ?? null }));
   const scored = values.map(item => item.score).filter(Number.isFinite);
   const high = Math.max(1, ...(scored.length ? scored : [1])) * 1.15;
@@ -63,10 +76,10 @@ function chart(sessions, id = '') {
   const line = points.map(point => point.join(',')).join(' ');
   const marks = points.map(([x, y], index) => {
     const item = values[index];
-    const tip = `${formatDate(item.finishedAt)} · ${modeLabel(item)} · ${Number.isFinite(item.score) ? fixed(item.score) : L('空', 'Empty')}`;
-    return `<g class="chart-point" tabindex="0" role="button" data-tip="${escape(tip)}" transform="translate(${x} ${y})"><circle r="12" fill="transparent"/><circle r="4" fill="#2f7590"/><text y="-14" text-anchor="middle" fill="#1c3144" font-size="10">${Number.isFinite(item.score) ? fixed(item.score) : '·'}</text></g>`;
+    const tip = `${formatDate(item.finishedAt)} · ${modeLabel(item)} · ${Number.isFinite(item.score) ? fixed(item.score) : 'Empty'}`;
+    return `<g class="chart-point" tabindex="0" role="button" data-tip="${escape(tip)}" transform="translate(${x} ${y})"><circle r="12" fill="transparent"/><circle r="4" fill="var(--accent)"/><text y="-14" text-anchor="middle" fill="var(--ink)" font-size="10">${Number.isFinite(item.score) ? fixed(item.score) : '·'}</text></g>`;
   }).join('');
-  return `<svg class="chart-svg" viewBox="0 0 ${width} 178" role="img" aria-label="${L('最近可比较成绩', 'Recent comparable scores')}">${[30, 70, 110, 150].map(y => `<line x1="12" y1="${y}" x2="668" y2="${y}" stroke="#1c314414"/>`).join('')}<defs><linearGradient id="area${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3d8ea4" stop-opacity=".22"/><stop offset="1" stop-color="#3d8ea4" stop-opacity="0"/></linearGradient></defs><polygon points="${points[0][0]},155 ${line} ${points.at(-1)[0]},155" fill="url(#area${id})"/><polyline points="${line}" fill="none" stroke="#2f7590" stroke-width="2.5"/>${marks}</svg><p class="chart-readout" aria-live="polite"></p><div class="chart-labels"><span>${formatDate(values[0].finishedAt)}</span><span>${L('相同协议、起始速度与显示条件', 'Same protocol, start speed, and display')}</span><span>${formatDate(values.at(-1).finishedAt)}</span></div>`;
+  return `<svg class="chart-svg" viewBox="0 0 ${width} 178" role="img" aria-label="Recent comparable scores">${[30, 70, 110, 150].map(y => `<line x1="12" y1="${y}" x2="668" y2="${y}" stroke="var(--line)"/>`).join('')}<defs><linearGradient id="area${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><polygon points="${points[0][0]},155 ${line} ${points.at(-1)[0]},155" fill="url(#area${id})"/><polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>${marks}</svg><p class="chart-readout" aria-live="polite"></p><div class="chart-labels"><span>${formatDate(values[0].finishedAt)}</span><span>Same protocol, start speed, and display</span><span>${formatDate(values.at(-1).finishedAt)}</span></div>`;
 }
 function bindChart(root) {
   const points = [...root.querySelectorAll('[data-tip]')];
@@ -87,45 +100,79 @@ function bindChart(root) {
   });
 }
 function steps() {
-  return `<div class="guide-strip"><div class="guide-step"><span class="step-num">1</span><div><strong>识别目标</strong><p>记住高亮的目标球。</p></div></div><div class="guide-step"><span class="step-num">2</span><div><strong>持续追踪</strong><p>颜色消失后，跟随目标移动。</p></div></div><div class="guide-step"><span class="step-num">3</span><div><strong>回忆并选择</strong><p>运动停止后，选出最初的目标。</p></div></div></div>`;
+  return `<div class="guide-strip"><div class="guide-step"><span class="step-num">1</span><div><strong>Identify the targets</strong><p>Remember the highlighted spheres.</p></div></div><div class="guide-step"><span class="step-num">2</span><div><strong>Track their movement</strong><p>Keep following the targets after the highlight fades.</p></div></div><div class="guide-step"><span class="step-num">3</span><div><strong>Recall and select</strong><p>When the spheres stop, select the original targets.</p></div></div></div>`;
 }
 function renderDashboard() {
   const baseStats = getStats(data);
   const stats = getStats(data, baseStats.latestGroup || undefined);
   const measured = stats.latestGroup?.mode === 'assessment';
   const plan = getPlan(data);
-  main.innerHTML = heading('每一次专注，都算数。', '给注意力留一点时间，让追踪变得更从容。', '<button class="button secondary small" data-action="assess">受控测评</button>') + notice(storageError) + `
+  main.innerHTML = heading('Training overview', 'Review your sessions and see how your tracking speed changes over time.', '<button class="button secondary small" data-action="assess">Controlled session</button>') + notice(storageError) + `
     <div class="dashboard-layout"><div>
-      <section class="hero-card"><div class="hero-copy"><span class="tag">MULTIPLE OBJECT TRACKING</span><h2>在动态中，<br>找到你的专注。</h2><p>记住目标，跟随移动，再找出它们。<br>让每一轮难度随你的表现调整。</p><button class="button" data-action="train">${playIcon} 开始今日训练</button></div>${ballArtwork()}</section>
-      <div class="metrics-row"><div class="metric-card"><div class="metric-label">${measured ? '最近可比测评' : '最近可比练习'}</div><div class="metric-value">${fixed(stats.lastScore)}<small>${measured ? '实验阈值' : '速度指数'}</small></div><div class="metric-foot">同条件、同版本分别比较</div></div><div class="metric-card"><div class="metric-label">累计完成</div><div class="metric-value">${stats.totalSessions}<small>次训练</small></div><div class="metric-foot">日常练习与受控测评分开记录</div></div><div class="metric-card"><div class="metric-label">累计专注时间</div><div class="metric-value">${Math.round(stats.minutes)}<small>分钟</small></div><div class="metric-foot">来自已完成练习的实际用时</div></div></div>
-      <section class="panel chart-panel"><div class="panel-title"><h2>看见你的进步</h2><button class="text-link" data-action="history">全部记录</button></div>${chart(stats.trend, 'dashboard')}</section>
+      <section class="hero-card"><div class="hero-copy"><span class="tag">MULTIPLE OBJECT TRACKING</span><h2>Track the targets.<br>Find them again.</h2><p>Remember the highlighted spheres and follow them as they move.<br>The speed adjusts after each round.</p><button class="button" data-action="train">${playIcon} Start practice</button></div>${ballArtwork()}</section>
+      <div class="metrics-row"><div class="metric-card"><div class="metric-label">${measured ? 'Latest comparable assessment' : 'Latest comparable practice'}</div><div class="metric-value">${fixed(stats.lastScore)}<small>${measured ? 'threshold' : 'speed index'}</small></div><div class="metric-foot">Matched by setup and scoring version</div></div><div class="metric-card"><div class="metric-label">Sessions completed</div><div class="metric-value">${stats.totalSessions}<small>sessions</small></div><div class="metric-foot">Practice and controlled sessions are tracked separately.</div></div><div class="metric-card"><div class="metric-label">Time in practice</div><div class="metric-value">${Math.round(stats.minutes)}<small>min</small></div><div class="metric-foot">Time spent in completed sessions</div></div></div>
+      <section class="panel chart-panel"><div class="panel-title"><h2>Speed over time</h2><button class="text-link" data-action="history">View all records</button></div>${chart(stats.trend, 'dashboard')}</section>
     </div><div class="week-panel">
-      <section class="panel"><div class="panel-title"><h2>本周训练</h2><span>每周目标</span></div><div class="week-count">${plan.completed}<small> / ${plan.goal} 次</small></div><p class="caption">完成标准训练，逐步建立节奏。</p><div class="meter"><i style="width:${Math.min(100, plan.completed / plan.goal * 100)}%"></i></div><div class="week-days">${plan.days.map(day => `<div class="week-day"><div class="day-circle ${day.planned ? 'planned' : ''} ${day.completed ? 'done' : ''} ${day.date === dateKey(new Date()) ? 'today' : ''}">${day.completed ? '✓' : day.date.slice(8)}</div>${day.label}</div>`).join('')}</div></section>
-      <section class="panel"><div class="panel-title"><h2>90 天专注计划</h2><span>第 ${plan.day} 天</span></div><div class="plan-stage"><div class="stage-graphic">◎</div><div><strong>${escape(plan.phase.title)}</strong><p>第 ${plan.week} 周 / 共 13 周</p></div></div><p class="caption">从稳定坐姿开始。按自己的节奏，记录每一次练习与感受。</p><button class="button secondary wide" data-action="plan">查看我的计划</button></section>
-      <div class="caption" style="padding:0 4px">第一次体验？先用 5 轮熟悉规则。<br><button class="text-link" data-action="quick">快速体验</button> <span>· 约 1–2 分钟</span></div>
+      <section class="panel"><div class="panel-title"><h2>This week</h2><span>Weekly goal</span></div><div class="week-count">${plan.completed}<small> / ${plan.goal} sessions</small></div><p class="caption">Complete standard sessions to reach your goal.</p><div class="meter"><i style="width:${Math.min(100, plan.completed / plan.goal * 100)}%"></i></div><div class="week-days">${plan.days.map(day => `<div class="week-day"><div class="day-circle ${day.planned ? 'planned' : ''} ${day.completed ? 'done' : ''} ${day.date === dateKey(new Date()) ? 'today' : ''}">${day.completed ? '✓' : day.date.slice(8)}</div>${day.label}</div>`).join('')}</div></section>
+      <section class="panel"><div class="panel-title"><h2>90-day plan</h2><span>Day ${plan.day}</span></div><div class="plan-stage"><div class="stage-graphic">◎</div><div><strong>${escape(plan.phase.title)}</strong><p>Week ${plan.week} of 13</p></div></div><p class="caption">Start seated and keep a note of how each session feels.</p><button class="button secondary wide" data-action="plan">View my plan</button></section>
+      <div class="caption" style="padding:0 4px">New here? Try five rounds to learn the rules.<br><button class="text-link" data-action="quick">Try five rounds</button> <span>· About 1–2 min</span></div>
     </div></div>${steps()}`;
   bindChart(main);
 }
 function saveRecord(record) {
-  const next = freshData();
-  const index = next.sessions.findIndex(item => item.id === record.id);
-  if (index < 0) next.sessions.push(record); else next.sessions[index] = record;
-  next.activeSession = ['complete','partial'].includes(record.status) ? null : { id: record.id };
-  persist(next);
+  const { persisted, saveError, ...snapshot } = record;
+  return persist(next => {
+    const index = next.sessions.findIndex(item => item.id === snapshot.id);
+    if (index < 0) next.sessions.push(snapshot);
+    else {
+      // Notes can be edited in another tab while this session is running.
+      snapshot.note = next.sessions[index].note ?? snapshot.note;
+      next.sessions[index] = snapshot;
+    }
+    if (!['complete', 'partial'].includes(snapshot.status)) next.activeSession = { id: snapshot.id };
+    else if ((next.activeSession?.id ?? next.activeSession) === snapshot.id) next.activeSession = null;
+  });
 }
 function renderTraining() {
-  trainingView = new TrainingView({ container: main, data, heading, steps, toast,
-    onSavePreferences: patch => { const next = freshData(); Object.assign(next, patch); persist(next); },
+  const viewData = data;
+  trainingView = new TrainingView({ container: main, data: viewData, heading, steps, toast,
+    onSavePreferences: patch => {
+      const original = { ...viewData.settings };
+      const originalMode = viewData.trainingMode;
+      const originalCalibration = viewData.calibration?.id;
+      return persist(next => {
+        if (patch.settings) next.settings = mergeEditedFields(next.settings, original, patch.settings);
+        if (patch.trainingMode) {
+          next.trainingMode = mergeEditedFields({ mode: next.trainingMode }, { mode: originalMode }, { mode: patch.trainingMode }).mode;
+        }
+        if (patch.calibration) {
+          if (next.calibration?.id !== originalCalibration && next.calibration?.id !== patch.calibration.id) {
+            throw new Error('Another tab changed the display calibration. Reopen training to review it before calibrating again.');
+          }
+          next.calibration = patch.calibration;
+        }
+      }).then(() => { viewData.trainingMode = data.trainingMode; });
+    },
     onCheckpoint: saveRecord,
     onQuit: () => askLeave('dashboard'),
-    onFinished: record => {
+    onFinished: async record => {
       savedResult = record;
-      try { saveRecord(record); savedResult.persisted = true; unsavedRecords.delete(record.id); }
-      catch (error) { savedResult.persisted = false; savedResult.saveError = error.message; unsavedRecords.set(record.id, savedResult); }
+      finalSavePending = true;
+      unsavedRecords.set(record.id, record);
+      document.querySelector('#confirm-dialog').close();
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      document.querySelector('#quit-button').disabled = true;
+      document.querySelector('#pause-button').disabled = true;
+      document.querySelector('#training-save-status').textContent = 'Saving your session…';
+      try {
+        await saveRecord(record);
+        record.persisted = true;
+        record.note = data.sessions.find(item => item.id === record.id)?.note ?? record.note;
+        unsavedRecords.delete(record.id);
+      } catch (error) { record.persisted = false; record.saveError = error.message; }
+      finally { finalSavePending = false; }
       const destination = leavingFor || 'result';
       leavingFor = null;
-      document.querySelector('#confirm-dialog').close();
       navigate(savedResult.persisted === false ? 'result' : destination);
     }
   });
@@ -144,17 +191,44 @@ function restoreFocus() {
 }
 function stopSessionAndLeave() { trainingView?.finish(); }
 function summaryFor(record) {
-  return sessionSummary(record) || { score: null, accuracy: 0, hitRate: 0, totalTrials: 0, correctTrials: 0, invalidTrials: 0 };
+  return sessionSummary(record) || {};
 }
-function completeRecord(record) { return record.completed !== false && !['running','paused','partial','active','pending'].includes(record.status); }
-function modeLabel(record) { return record.mode === 'assessment' ? L('受控测评', 'Controlled session') : record.mode === 'practice' ? record.settings?.trials === 5 ? L('快速体验', '5-round trial') : L('日常练习', 'Practice') : L('旧版练习', 'Earlier record'); }
+// Older records stored explanatory text in Chinese. Translate it only for display.
+const legacyReasons = new Map([
+  ['有效轮数不足30轮', 'Fewer than 30 valid rounds'],
+  ['有效轮数超出候选协议上限', 'Valid round count exceeds the protocol maximum'],
+  ['反转数量不足8次', 'Fewer than eight reversals'],
+  ['缺少有效的阶梯边界记录', 'Missing valid staircase boundary data'],
+  ['触及速度上下限过多', 'Too many hits at the speed bounds'],
+  ['有效轮数与阶梯状态不一致', 'Valid round count is inconsistent with the staircase state'],
+  ['部分反转速度记录无效', 'Some reversal speeds are invalid'],
+  ['满足当前候选协议的轮数、反转与边界规则；可靠性尚待验证。', 'Round, reversal and boundary criteria were met. Reliability still requires validation.'],
+  ['本次测评未完成，阈值留空。', 'The controlled session was incomplete. No threshold is available.'],
+  ['显示条件发生变化，阈值留空。', 'Display conditions changed. No threshold is available.']
+]);
+function displayQualityReason(reason) {
+  if (typeof reason !== 'string') return '';
+  return legacyReasons.get(reason) ?? reason.split('；').map(part => legacyReasons.get(part) ?? part).join('; ');
+}
+function completeRecord(record) {
+  if (record.completed === false || record.active === true
+    || ['aborted', 'cancelled', 'running', 'partial', 'incomplete', 'active', 'paused', 'interrupted', 'pending'].includes(record.status)) return false;
+  const activeId = typeof data.activeSession === 'string' ? data.activeSession : data.activeSession?.id;
+  // A finished in-memory result can supersede its last persisted checkpoint.
+  return !activeId || activeId !== record.id || unsavedRecords.get(record.id) === record;
+}
+function modeLabel(record) { return record.mode === 'assessment' ? 'Controlled session' : record.mode === 'practice' ? record.settings?.trials === 5 ? '5-round trial' : 'Practice' : 'Earlier record'; }
 function renderHistory(filter = 'all') {
   const sessions = [...data.sessions].reverse().filter(item => filter === 'all' || (filter === 'legacy' ? !item.mode : item.mode === filter));
-  main.innerHTML = heading('留下练习的轨迹。', '分开查看练习、测评和旧版记录。', '<button class="button secondary small" data-action="export">备份 JSON</button>') + notice(storageError) + `
-    <div class="export-row"><div class="setting-field"><label for="history-mode">${L('记录类型', 'Record type')}</label><select id="history-mode"><option value="all">${L('所有记录', 'All records')}</option><option value="practice">${L('日常练习', 'Practice')}</option><option value="assessment">${L('受控测评', 'Controlled session')}</option><option value="legacy">${L('旧版记录', 'Earlier records')}</option></select><p class="caption">${L('筛选只改变列表，不改已保存的记录。', 'Filtering changes the list only. Saved records stay as they are.')}</p></div><div class="export-actions"><button class="button ghost small" data-action="export-trials">导出逐轮表</button><button class="button ghost small" data-action="export-events">导出事件表</button><button class="button ghost small" data-action="export-dictionary">字段说明</button></div></div>
-    <section class="panel"><div class="panel-title"><h2>本机记录</h2><span>${sessions.length} 条</span></div>${sessions.length ? `<div class="table-wrap"><table><thead><tr><th>时间</th><th>类型 / 状态</th><th>有效 / 排除轮</th><th>速度结果</th><th>全对率</th><th>操作</th></tr></thead><tbody>${sessions.map(item => { const summary = summaryFor(item); const complete = completeRecord(item); return `<tr><td>${formatDate(item.finishedAt || item.updatedAt || item.startedAt)}</td><td><span class="status-pill ${complete ? item.mode === 'assessment' ? 'quick' : '' : 'partial'}">${modeLabel(item)}</span><div class="caption">${complete ? item.quality?.comparable === false ? '条件变化 · 不入趋势' : '已完成' : '未完成'}</div></td><td>${summary.totalTrials} / ${summary.invalidTrials || 0}</td><td>${complete ? fixed(summary.score) : '—'}<div class="caption">${item.mode === 'assessment' ? summary.stable && complete ? '实验阈值估计' : '估计条件不足' : '练习速度指数'}</div></td><td>${summary.accuracy}%</td><td><button class="text-link" data-result="${escape(item.id)}">查看详情</button></td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty-table">还没有这类记录。<div class="section-gap"><button class="button" data-action="train">开始练习</button></div></div>'}</section><div class="notice">旧版分数保留原值。新趋势按训练方式、起始速度、协议、评分版本和显示条件分组。逐轮表保留无效尝试，便于核对。</div>`;
+  const empty = data.sessions.length
+    ? `<div class="empty-table"><strong>No records in this category</strong><p>Try all records. Your saved data is still here.</p><button class="button secondary" id="clear-history-filter">View all records</button></div>`
+    : `<div class="empty-table"><strong>Your first practice starts your record</strong><p>After practice, find your result, notes, and rounds here. Records stay in this browser.</p><button class="button" data-action="quick">Try 5 rounds</button></div>`;
+  main.innerHTML = heading('Session history', 'Review practice, controlled sessions and earlier records.', '<button class="button secondary small" data-action="export">Back up JSON</button>') + notice(storageError) + `
+    <div class="export-row"><div class="setting-field"><label for="history-mode">Record type</label><select id="history-mode"><option value="all">All records</option><option value="practice">Practice</option><option value="assessment">Controlled session</option><option value="legacy">Earlier records</option></select><p class="caption">Filtering changes the list only. Saved records stay as they are.</p></div><div class="export-actions"><button class="button ghost small" data-action="export-trials">Export trials</button><button class="button ghost small" data-action="export-events">Export events</button><button class="button ghost small" data-action="export-dictionary">Data dictionary</button></div></div>
+    <section class="panel"><div class="panel-title"><h2>Records on this device</h2><span>${sessions.length} records</span></div>${sessions.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Type / status</th><th>Valid / excluded</th><th>Speed result</th><th>All correct</th><th>Details</th></tr></thead><tbody>${sessions.map(item => { const summary = summaryFor(item); const complete = completeRecord(item); return `<tr><td>${formatDate(item.finishedAt || item.updatedAt || item.startedAt)}</td><td><span class="status-pill ${complete ? item.mode === 'assessment' ? 'quick' : '' : 'partial'}">${modeLabel(item)}</span><div class="caption">${complete ? item.quality?.comparable === false ? 'Display changed · excluded from trend' : 'Complete' : 'Incomplete'}</div></td><td>${measurement(summary.totalTrials)} / ${measurement(summary.invalidTrials)}</td><td>${complete ? fixed(summary.score) : '—'}<div class="caption">${item.mode === 'assessment' ? summary.stable === true && complete ? 'Candidate threshold' : 'Insufficient data for an estimate' : 'Practice speed index'}</div></td><td>${measurement(summary.accuracy, '%')}</td><td><button class="text-link" data-result="${escape(item.id)}">View details</button></td></tr>`; }).join('')}</tbody></table></div>` : empty}</section><div class="notice">Earlier scores keep their original values. Trends group sessions by mode, starting speed, protocol, scoring version and display conditions. Trial exports include excluded attempts.</div>`;
   document.querySelector('#history-mode').value = filter;
   document.querySelector('#history-mode').addEventListener('change', event => renderHistory(event.target.value));
+  document.querySelector('#clear-history-filter')?.addEventListener('click', () => renderHistory('all'));
 }
 function renderResult() {
   const result = savedResult;
@@ -162,114 +236,171 @@ function renderResult() {
   const summary = summaryFor(result);
   const complete = completeRecord(result);
   const assessment = result.mode === 'assessment';
-  const valid = result.trials.filter(trial => trial.valid !== false && typeof trial.correct === 'boolean');
+  const trials = Array.isArray(result.trials) ? result.trials : [];
+  const valid = trials.filter(trial => trialStatus(trial) === 'valid');
   const scoreReady = complete && Number.isFinite(summary.score);
-  const status = !complete ? L('本次记录尚未完成。', 'This record is not finished.') : assessment ? summary.stable && result.quality?.comparable !== false ? L('本次达到实验协议的估计条件。', 'This session met the estimate rules.') : L('本次估计条件不足。', 'The estimate conditions were not met.') : L('完成了一次专注练习。', 'Practice session complete.');
-  const detail = assessment ? L('阈值来自本版本候选协议，可靠性仍需独立验证。', 'The threshold uses this version’s candidate rules and still needs separate validation.') : L('速度指数来自实际有效轮次。', 'The speed index comes from the valid rounds.');
+  const status = !complete ? 'This record is not finished.' : assessment ? summary.stable === true && result.quality?.comparable !== false ? 'This session met the estimate rules.' : 'The estimate conditions were not met.' : 'Practice session complete.';
+  const detail = assessment ? 'The threshold uses this version’s candidate rules and still needs separate validation.' : 'The speed index comes from the valid rounds.';
   const geometry = result.environment?.geometry;
   const saved = result.persisted === false ? false : result.persisted === true || data.sessions.some(item => item.id === result.id);
   const same = result.comparisonKey && result.quality?.comparable !== false ? getStats(data, { comparisonKey: result.comparisonKey }).trend : [];
   const compare = result.quality?.comparable === false || !result.comparisonKey
-    ? L('条件或版本不一致，本次不和历史比较。', 'Conditions or versions differ, so this result is not compared.')
-    : same.length < 2 ? t('notEnough') : L(`同条件已有 ${same.length} 次记录。`, `${same.length} matching records.`);
-  const emptyReason = scoreReady ? '' : escape(summary.qualityReason || (!complete ? L('本次尚未完成，数值留空。', 'This session is unfinished, so the value stays empty.') : t('emptyEstimate')));
+    ? 'Conditions or versions differ, so this result is not compared.'
+    : same.length < 2 ? t('notEnough') : `${same.length} matching records.`;
+  const qualityReason = displayQualityReason(summary.qualityReason);
+  const emptyReason = scoreReady ? '' : escape(qualityReason || (!complete ? 'This session is unfinished, so the value stays empty.' : t('emptyEstimate')));
   const scoreLabel = assessment ? t('threshold') : t('practiceIndex');
-  main.innerHTML = heading(status, detail, `<button class="button secondary small" data-action="${assessment ? 'assess' : 'train'}">${assessment ? L('再测一次', 'Run it again') : L('再练一次', 'Practice again')}</button>`) + `
-    <section class="result-block" id="result-now"><h2>${t('resultNow')}</h2><section class="results-hero"><div><span class="tag">${assessment ? 'ASSESSMENT' : result.mode ? 'PRACTICE' : 'EARLIER'}</span><h2 style="margin-top:15px">${modeLabel(result)}</h2><p>${formatDate(result.finishedAt || result.updatedAt || result.startedAt)}</p></div><div class="results-metrics"><div><strong>${scoreReady ? fixed(summary.score) : L('空', 'Empty')}</strong><span>${scoreLabel}</span></div><div><strong>${summary.totalTrials}</strong><span>${t('validRounds')}</span></div><div><strong>${summary.invalidTrials || 0}</strong><span>${t('excludedRounds')}</span></div><div><strong>${summary.accuracy}<small>%</small></strong><span>${t('accuracy')}</span></div></div></section><p class="caption">${saved ? t('savedOk') : t('savedNo')}</p></section>
+  main.innerHTML = heading(status, detail, `<button class="button secondary small" data-action="${assessment ? 'assess' : 'train'}">${assessment ? 'Run it again' : 'Practice again'}</button>`) + `
+    <section class="result-block" id="result-now"><h2>${t('resultNow')}</h2><section class="results-hero"><div><span class="tag">${assessment ? 'ASSESSMENT' : result.mode ? 'PRACTICE' : 'EARLIER'}</span><h2 style="margin-top:15px">${modeLabel(result)}</h2><p>${formatDate(result.finishedAt || result.updatedAt || result.startedAt)}</p></div><div class="results-metrics"><div><strong>${scoreReady ? fixed(summary.score) : 'Empty'}</strong><span>${scoreLabel}</span></div><div><strong>${measurement(summary.totalTrials)}</strong><span>${t('validRounds')}</span></div><div><strong>${measurement(summary.invalidTrials)}</strong><span>${t('excludedRounds')}</span></div><div><strong>${measurement(summary.accuracy, '<small>%</small>')}</strong><span>${t('accuracy')}</span></div></div></section><p class="caption">${saved ? t('savedOk') : t('savedNo')}</p></section>
     <section class="result-block" id="result-why"><h2>${t('resultWhy')}</h2>
     ${scoreReady ? '' : `<div class="notice">${emptyReason}</div>`}
-    ${assessment && scoreReady ? `<div class="notice">${escape(summary.qualityReason || '')}${result.quality?.comparable === false ? L(' 显示条件发生变化，本次不进入可比趋势。', ' Display conditions changed, so this stays out of the trend.') : ''}</div>` : result.quality?.comparable === false ? `<div class="notice">${L('本次显示条件发生变化，练习结果保留，不进入可比趋势。', 'Display conditions changed. The practice result is kept and left out of the trend.')}</div>` : ''}
+    ${assessment && scoreReady ? `<div class="notice">${escape(qualityReason)}${result.quality?.comparable === false ? ' Display conditions changed, so this stays out of the trend.' : ''}</div>` : result.quality?.comparable === false ? `<div class="notice">Display conditions changed. The practice result is kept and left out of the trend.</div>` : ''}
     <p class="caption">${compare}</p></section>
-    <div id="result-save-state">${result.persisted === false ? notice(L('成绩尚未保存。', 'The result is not saved yet. ') + result.saveError) + `<div class="export-actions section-gap"><button class="button" id="retry-save">${L('重试保存成绩', 'Retry save')}</button><button class="button secondary" id="download-unsaved">${L('下载本次完整记录', 'Download this record')}</button></div>` : ''}</div>
+    <div id="result-save-state">${result.persisted === false ? notice(typeof result.saveError === 'string' ? 'The result is not saved yet. ' + result.saveError : 'The result is not saved yet.') + `<div class="export-actions section-gap"><button class="button" id="retry-save">Retry save</button><button class="button secondary" id="download-unsaved">Download this record</button></div>` : ''}</div>
     <section class="result-block" id="result-next"><h2>${t('resultNext')}</h2>
-    <div class="dashboard-layout section-gap"><section class="panel"><div class="panel-title"><h2>有效轮的速度变化</h2><span>绿色为全部正确</span></div>${valid.length ? trialChart(valid) : '<p class="caption">暂无有效答题轮。</p>'}<div class="table-wrap"><table><thead><tr><th>尝试</th><th>速度</th><th>命中</th><th>结果</th><th>轨迹</th></tr></thead><tbody>${result.trials.map((trial, index) => { const answered = trial.valid !== false && typeof trial.correct === 'boolean'; return `<tr><td>${index + 1}</td><td>${fixed(trial.speed)}</td><td>${answered ? `${trial.hits} / ${trial.targetCount}` : '—'}</td><td>${answered ? trial.correct ? '全部正确' : '未全部找回' : `<span class="status-pill partial">已排除 / 未答</span><div class="caption">${escape(trial.invalidReason || trial.status || '无有效答案')}</div>`}</td><td>${Number.isInteger(trial.seed ?? trial.motionSeed) ? `<button class="text-link" data-replay="${index}">回放</button>` : '<span class="caption">未记录种子</span>'}</td></tr>`; }).join('')}</tbody></table></div></section>
-    <aside><section class="panel"><div class="panel-title"><h2>这次练习的感受</h2></div><textarea id="session-note" class="note-input" maxlength="500" placeholder="记录专注程度、环境或疲劳感。">${escape(result.note || '')}</textarea><button class="button secondary wide section-gap" id="save-note">保存备注</button></section>
-    <section class="panel section-gap"><div class="panel-title"><h2>条件与计分规则</h2></div><p class="caption">${result.settings.targets} 目标 · ${result.settings.trackingSeconds} 秒追踪 · 起始 ${fixed(result.settings.speed)}</p><p class="caption">${geometry ? `训练画面 ${geometry.width} × ${geometry.height} 像素` : '旧版未记录画面几何'}<br>${result.calibration ? `尺寸校准 · 手填视距 ${result.calibration.viewingDistanceCm} 厘米` : '未记录显示校准'}</p><p class="caption">${assessment ? `有效反转 ${summary.reversalCount || 0} 次 · 触边 ${summary.boundaryHits ?? '—'} 次。取最后 6 次反转速度几何均值，轮数、边界或质量条件不足时留空。` : '后半程有效轮速度的几何平均值。中断轮不参与计分。'}</p><p class="caption">协议 ${escape(result.protocolVersion || '旧版 v1')}<br>计分 ${escape(result.scoringVersion || '旧版练习指数')}</p></section><button class="button ghost wide section-gap" data-action="dashboard">${L('返回训练总览', 'Back to overview')}</button></aside></div></section>`;
-  document.querySelector('#save-note').addEventListener('click', () => {
-    try { const next = freshData(); const existing = next.sessions.find(item => item.id === result.id); if (!existing) throw new Error('请先保存本次记录。'); existing.note = document.querySelector('#session-note').value.trim(); persist(next); result.note = existing.note; toast('备注已保存'); }
+    <div class="dashboard-layout section-gap"><section class="panel"><div class="panel-title"><h2>Speed by valid round</h2><span>Green marks an all-correct round</span></div>${valid.length ? trialChart(valid) : '<p class="caption">No answered rounds available.</p>'}<div class="table-wrap"><table><thead><tr><th>Attempt</th><th>Speed</th><th>Hits</th><th>Outcome</th><th>Trajectory</th></tr></thead><tbody>${trials.map(trialRow).join('')}</tbody></table></div></section>
+    <aside><section class="panel"><div class="panel-title"><h2>Session notes</h2></div><textarea id="session-note" class="note-input" maxlength="500" placeholder="Record your focus, surroundings or fatigue.">${escape(result.note || '')}</textarea><button class="button secondary wide section-gap" id="save-note">Save note</button></section>
+    <section class="panel section-gap"><div class="panel-title"><h2>Setup and scoring</h2></div><p class="caption">${result.settings ? `${measurement(result.settings.targets)} targets · ${measurement(result.settings.trackingSeconds)} s tracking · starting speed ${fixed(result.settings.speed)}` : 'Training settings unavailable for this earlier record'}</p><p class="caption">${geometry ? `Viewport ${measurement(geometry.width)} × ${measurement(geometry.height)} px` : 'Display dimensions unavailable for this earlier record'}<br>${result.calibration ? `Calibrated display · reported viewing distance ${measurement(result.calibration.viewingDistanceCm)} cm` : 'Display calibration unavailable'}</p><p class="caption">${assessment ? `Reversals ${measurement(summary.reversalCount)} · boundary hits ${measurement(summary.boundaryHits)}. The estimate uses the geometric mean of the final six reversal speeds when the round, boundary and quality rules are met.` : 'The practice index is the geometric mean of the speeds in the latter half of valid rounds. Interrupted rounds are excluded.'}</p><p class="caption">Protocol ${escape(result.protocolVersion || 'Legacy v1')}<br>Scoring ${escape(result.scoringVersion || 'Legacy practice index')}</p></section><button class="button ghost wide section-gap" data-action="dashboard">Back to overview</button></aside></div></section>`;
+  document.querySelector('#save-note').addEventListener('click', async () => {
+    const original = { note: result.note ?? '' };
+    const note = document.querySelector('#session-note').value.trim();
+    try {
+      await persist(next => {
+        const existing = next.sessions.find(item => item.id === result.id);
+        if (!existing) throw new Error('Save this session before adding a note.');
+        existing.note = mergeEditedFields({ note: existing.note ?? '' }, original, { note }).note;
+      });
+      result.note = data.sessions.find(item => item.id === result.id).note;
+      toast('Note saved');
+    }
     catch (error) { toast(error.message); }
   });
-  document.querySelector('#retry-save')?.addEventListener('click', () => { try { saveRecord(result); result.persisted = true; unsavedRecords.delete(result.id); renderResult(); toast('成绩已保存'); } catch (error) { toast(error.message); } });
+  document.querySelector('#retry-save')?.addEventListener('click', async () => {
+    try {
+      await saveRecord(result);
+      result.persisted = true;
+      unsavedRecords.delete(result.id);
+      if (route === 'result' && savedResult === result) renderResult();
+      toast('Result saved');
+    } catch (error) { toast(error.message); }
+  });
   document.querySelector('#download-unsaved')?.addEventListener('click', () => downloadFile(JSON.stringify(result, null, 2), 'focus-lab-unsaved-' + result.id + '.json', 'application/json'));
-  document.querySelectorAll('[data-replay]').forEach(button => button.addEventListener('click', () => { replay?.close(); replay = openReplay(result.trials[Number(button.dataset.replay)], { toast }); }));
+  document.querySelectorAll('[data-replay]').forEach(button => button.addEventListener('click', () => { replay?.close(); replay = openReplay(trials[Number(button.dataset.replay)], { toast }); }));
   bindChart(main);
   revealResult();
 }
 function trialChart(trials) {
-  const high = Math.max(1, ...trials.map(item => item.speed));
+  const high = trials.reduce((maximum, trial) => Number.isFinite(trial.speed) ? Math.max(maximum, trial.speed) : maximum, 1);
   return `<div class="trial-bars">${trials.map((item, index) => {
-    const tip = L(`有效轮 ${index + 1} · 速度 ${fixed(item.speed)} · ${item.correct ? '全部正确' : '未全部找回'}`, `Valid round ${index + 1} · speed ${fixed(item.speed)} · ${item.correct ? 'all correct' : 'missed'}`);
-    return `<div class="chart-point" tabindex="0" role="button" data-tip="${escape(tip)}"><div style="height:${Math.max(4, item.speed / high * 85)}px;background:${item.correct ? '#8bcbb0' : '#9a7a9f'}"></div><span>${index + 1}</span></div>`;
+    const tip = `Valid round ${index + 1} · speed ${fixed(item.speed)} · ${item.correct ? 'all correct' : 'missed'}`;
+    const height = Number.isFinite(item.speed) ? Math.max(4, item.speed / high * 85) : 0;
+    return `<div class="chart-point" tabindex="0" role="button" data-tip="${escape(tip)}"><div style="height:${height}px;background:${item.correct ? '#8bcbb0' : '#9a7a9f'}"></div><span>${index + 1}</span></div>`;
   }).join('')}</div><p class="chart-readout" aria-live="polite"></p>`;
+}
+function trialRow(trial, index) {
+  if (!trial || typeof trial !== 'object' || Array.isArray(trial)) {
+    return `<tr><td>${index + 1}</td><td colspan="4">Round details unavailable</td></tr>`;
+  }
+  const answered = trialStatus(trial) === 'valid';
+  const reason = typeof trial.invalidReason === 'string' && trial.invalidReason
+    ? trial.invalidReason : typeof trial.status === 'string' ? trial.status : '';
+  const reasonText = Object.hasOwn(REASONS, reason) ? REASONS[reason] : reason || 'No valid response';
+  const outcome = answered ? (trial.correct ? 'All correct' : 'Missed targets')
+    : `<span class="status-pill partial">Excluded / unanswered</span><div class="caption">${escape(reasonText)}</div>`;
+  const hits = answered ? `${measurement(trial.hits)} / ${measurement(trial.targetCount)}` : '—';
+  const trajectory = Number.isSafeInteger(trial.seed ?? trial.motionSeed)
+    ? `<button class="text-link" data-replay="${index}">Replay</button>` : '<span class="caption">No seed recorded</span>';
+  return `<tr><td>${index + 1}</td><td>${fixed(trial.speed)}</td><td>${hits}</td><td>${outcome}</td><td>${trajectory}</td></tr>`;
 }
 function renderPlan() {
   const plan=getPlan(data);
   const today = dateKey(new Date());
   const nextDay = plan.days.find(day => day.planned && day.date >= today && day.completed < 2);
-  const weekday = { '周一': 'Mon', '周二': 'Tue', '周三': 'Wed', '周四': 'Thu', '周五': 'Fri', '周六': 'Sat', '周日': 'Sun' };
-  const dayLabel = nextDay ? (getLocale() === 'en' ? weekday[nextDay.label] || nextDay.label : nextDay.label) : '';
-  const nextLine = `${t('weekDone')} ${plan.completed} / ${plan.goal}。${nextDay ? `${t('nextSession')}：${dayLabel} ${nextDay.date.slice(5)}` : L('本周计划日已完成，或已超出计划日期。', 'This week’s planned days are done, or the plan window has passed.')}`;
-  main.innerHTML=heading('给专注，一个长期的节奏。','参考你提供的 90 天手册，每周安排三天，每天两次标准练习。','<span class="subtle-label">第 '+plan.day+' / 90 天</span>')+`
-    <p class="plan-next">${escape(nextLine)}</p><div class="section-gap"><button class="button" data-action="train">${L('开始下一次标准练习', 'Start the next standard practice')}</button></div>
-    <section class="panel"><div class="panel-title"><h2>我的计划</h2><span>周一、周三、周五建议练习</span></div><div class="settings-panel" style="display:grid;grid-template-columns:1fr 1fr auto;gap:20px;align-items:end"><div class="setting-field"><label for="plan-start">开始日期</label><input id="plan-start" type="date" value="${escape(data.plan.startDate)}"></div><div class="setting-field"><label for="weekly-goal">每周标准训练目标</label><select id="weekly-goal">${[2,3,4,6,8,10].map(value=>`<option value="${value}" ${value===data.plan.weeklyGoal?'selected':''}>${value} 次</option>`).join('')}</select></div><button class="button" id="save-plan" style="margin-bottom:16px">保存计划</button></div></section>
-    <div class="plan-phases">${[{title:'建立基础',days:'第 1–30 天',body:'以稳定坐姿熟悉目标识别与动态追踪，固定屏幕和观看距离。'},{title:'巩固专注',days:'第 31–60 天',body:'继续坐姿训练。手册中的双脚站立作为可选附加任务，按实际能力决定。'},{title:'稳定进阶',days:'第 61–90 天',body:'保持可持续的练习节奏。手册中的平衡任务可选，在适当指导下进行。'}].map((item,index)=>`<section class="phase-card ${index===plan.phase.index-1?'active':''}"><span>${item.days}</span><h3>${item.title}</h3><p>${item.body}</p></section>`).join('')}</div>
-    <div class="panel-title"><h2>13 周练习进度</h2><span>标准训练完成后自动计入</span></div><div class="week-grid">${plan.weeks.map(week=>`<div class="plan-week ${week.index===plan.week?'current':''}"><h3>第 ${week.index} 周</h3><p>${week.start.slice(5)} 至 ${week.end.slice(5)}</p><strong>${week.completed}<small style="font-size:12px;color:var(--muted)"> / ${data.plan.weeklyGoal} 次</small></strong></div>`).join('')}</div><div class="notice">在第 30、60、90 天回看自己的训练成绩与主观备注。阶段时间可按实际情况调整，默认训练始终采用坐姿。</div>`;
-  document.querySelector('#save-plan').addEventListener('click',()=>{
-    try{const start=document.querySelector('#plan-start').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||dateKey(new Date(start+'T12:00:00'))!==start)throw new Error('请选择有效的开始日期。');const next=freshData();next.plan={startDate:start,weeklyGoal:Number(document.querySelector('#weekly-goal').value)};persist(next);renderPlan();toast('训练计划已保存');}catch(error){toast(error.message);}
+  const dayLabel = nextDay?.label || '';
+  const nextLine = `${t('weekDone')} ${plan.completed} / ${plan.goal}. ${nextDay ? `${t('nextSession')}: ${dayLabel} ${nextDay.date.slice(5)}` : 'This week’s planned days are done, or the plan window has passed.'}`;
+  main.innerHTML=heading('Your 90-day plan','Schedule two standard sessions on each of three days per week, following the Everyday Focus playbook.','<span class="subtle-label">Day '+plan.day+' of 90</span>')+`
+    <p class="plan-next">${escape(nextLine)}</p><div class="section-gap"><button class="button" data-action="train">Start the next standard practice</button></div>
+    <section class="panel"><div class="panel-title"><h2>My schedule</h2><span>Suggested days: Monday, Wednesday and Friday</span></div><div class="settings-panel" style="display:grid;grid-template-columns:1fr 1fr auto;gap:20px;align-items:end"><div class="setting-field"><label for="plan-start">Start date</label><input id="plan-start" type="date" value="${escape(data.plan.startDate)}"></div><div class="setting-field"><label for="weekly-goal">Standard sessions per week</label><select id="weekly-goal">${[2,3,4,6,8,10].map(value=>`<option value="${value}" ${value===data.plan.weeklyGoal?'selected':''}>${value} sessions</option>`).join('')}</select></div><button class="button" id="save-plan" style="margin-bottom:16px">Save plan</button></div></section>
+    <div class="plan-phases">${[{title:'Build a foundation',days:'Days 1–30',body:'Practice identifying and tracking targets while seated. Keep the screen and viewing distance consistent.'},{title:'Steady tracking',days:'Days 31–60',body:'Continue seated practice. Standing on both feet is an optional task when comfortable.'},{title:'Keep a steady pace',days:'Days 61–90',body:'Choose a sustainable pace. The playbook’s optional balance tasks are intended for use with appropriate guidance.'}].map((item,index)=>`<section class="phase-card ${index===plan.phase.index-1?'active':''}"><span>${item.days}</span><h3>${item.title}</h3><p>${item.body}</p></section>`).join('')}</div>
+    <div class="panel-title"><h2>13-week progress</h2><span>Completed standard sessions count automatically</span></div><div class="week-grid">${plan.weeks.map(week=>`<div class="plan-week ${week.index===plan.week?'current':''}"><h3>Week ${week.index}</h3><p>${week.start.slice(5)} to ${week.end.slice(5)}</p><strong>${week.completed}<small style="font-size:12px;color:var(--muted)"> / ${data.plan.weeklyGoal} sessions</small></strong></div>`).join('')}</div><div class="notice">Review comparable results and session notes on days 30, 60 and 90. Adjust the schedule as needed. Seated practice is the default throughout.</div>`;
+  const original = { ...data.plan };
+  document.querySelector('#save-plan').addEventListener('click', async () => {
+    try {
+      const start = document.querySelector('#plan-start').value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || dateKey(new Date(start + 'T12:00:00')) !== start) throw new Error('Choose a valid start date.');
+      const edited = { startDate: start, weeklyGoal: Number(document.querySelector('#weekly-goal').value) };
+      await persist(next => { next.plan = mergeEditedFields(next.plan, original, edited); });
+      if (route === 'plan') renderPlan();
+      toast('Plan saved');
+    } catch (error) { toast(error.message); }
   });
 }
 function renderGuide() {
-  main.innerHTML = heading('先了解规则，再开始练习。', '训练方式、显示校准、计分和方法来源。') + `<div class="guide-content"><section class="panel lang-en"><h2>Guide</h2><p>Practice stores a speed index. A controlled session stores a candidate threshold, and that value stays empty when the round, reversal, boundary, or display rules are not met. The two numbers are not interchangeable, not an official NeuroTracker or NeuroTrackerX score, and not a medical diagnosis. Calibration and the distance check are still required before a controlled session. A phase preview is not saved. Pausing drops the current unanswered round and repeats it at the same speed. Records stay in this browser. References: Levitt 1971, https://doi.org/10.1121/1.1912375 ; Faubert 2013, https://doi.org/10.1038/srep01154 ; Plourde, Corbeil and Faubert 2017, https://doi.org/10.1371/journal.pone.0188373 .</p></section><div class="lang-zh">${steps()}
-    <section class="panel section-gap scoring-basis" id="scoring-basis"><h2>评分依据</h2>
-      <p>Focus Lab 的成绩是本应用在自有任务和相对速度尺度上估计的速度阈值，不是 NeuroTracker / NeuroTrackerX 官方分数，也不能与其成绩互换。受控测评的候选规则采用心理物理学中常见的「一对一对」（1-up/1-down）自适应阶梯思路（Levitt, 1971）：有效试次全部选对则升速，否则降速；在满足本协议的轮数、反转和边界规则后，取最后 6 次反转速度的几何平均值作为估计。任务结构（多目标追踪、先标记再运动、最后识别）参考已发表的三维多目标追踪速度阈值研究（如 Faubert, 2013；Plourde, Corbeil &amp; Faubert, 2017），但具体轮数、步长、起始速度、停止规则和估计公式由本产品独立规定，也尚未完成本产品的真人信度、效度与常模研究。该分数不是医学诊断。</p>
-      <h3>日常练习的速度指数</h3>
-      <p>日常练习的成绩不是上面的阈值估计，而是本应用的练习速度指数。有效轮全部选对则升速，否则降速，倍率按已经计入的有效轮变化：前 5 轮为 1.15，第 6–10 轮为 1.10，其后为 1.05，速度限制在 0.1–4.0。指数取这些有效轮后半段速度的几何平均。它不使用一对一对的反转记录，也不取最后 6 次反转速度的几何平均。</p>
-      <h3>受控测评的候选估计</h3>
-      <p>只有受控测评使用上面的一对一对阶梯，并在轮数、反转和边界规则都满足时，才把最后 6 次反转速度的几何平均值当作估计。条件不足时估计留空，不会改填练习速度指数。</p>
-      <h3>参考文献</h3>
+  main.innerHTML = heading('Training guide', 'How to practice, calibrate your display and interpret your results.') + `<div class="guide-content"><div>${steps()}
+    <section class="panel section-gap scoring-basis" id="scoring-basis"><h2>How scoring works</h2>
+      <p>Focus Lab estimates tracking speed on its own relative scale. Its results are independent of official NeuroTracker or NeuroTrackerX scores and cannot be converted to them. The controlled session uses a 1-up/1-down adaptive staircase: speed increases after an all-correct valid round and decreases otherwise (Levitt, 1971). When the protocol’s round, reversal and boundary criteria are met, the estimate is the geometric mean of the final six reversal speeds. The tracking task draws on published 3D multiple-object tracking studies (Faubert, 2013; Plourde, Corbeil &amp; Faubert, 2017). Focus Lab defines its own trial count, step sizes, starting speed, stopping rules and estimator. Human reliability, validity and norms have yet to be established for this implementation. The result cannot be used as a medical diagnosis.</p>
+      <h3>Practice speed index</h3>
+      <p>Practice speeds up after an all-correct valid round and slows down otherwise. The multiplier is 1.15 for rounds 1–5, 1.10 for rounds 6–10 and 1.05 thereafter, within a speed range of 0.1–4.0. The index is the geometric mean of the speeds in the latter half of valid rounds. It does not use staircase reversals or the final six reversal speeds.</p>
+      <h3>Controlled session estimate</h3>
+      <p>The controlled session uses the geometric mean of the final six reversal speeds only when all round, reversal and boundary criteria are met. If the criteria are not met, the estimate stays empty. The practice speed index is calculated separately.</p>
+      <h3>References</h3>
       <ol class="scoring-refs">
         <li>Levitt, H. (1971). Transformed up-down methods in psychoacoustics. The Journal of the Acoustical Society of America, 49(2B), 467–477. <a href="https://doi.org/10.1121/1.1912375" target="_blank" rel="noreferrer">https://doi.org/10.1121/1.1912375</a></li>
         <li>Faubert, J. (2013). Professional athletes have extraordinary skills for rapidly learning complex and neutral dynamic visual scenes. Scientific Reports, 3, 1154. <a href="https://doi.org/10.1038/srep01154" target="_blank" rel="noreferrer">https://doi.org/10.1038/srep01154</a></li>
         <li>Plourde, M., Corbeil, M.-E., &amp; Faubert, J. (2017). Effect of age and stereopsis on a multiple-object tracking task. PLoS ONE, 12(12), e0188373. <a href="https://doi.org/10.1371/journal.pone.0188373" target="_blank" rel="noreferrer">https://doi.org/10.1371/journal.pone.0188373</a></li>
       </ol>
-      <p>以上文献只说明阶梯思路和已发表的三维多目标追踪任务结构。它们不是本产品的用户结果，也不能把 Focus Lab 的速度换成那些研究或商业程序的分数。</p>
+      <p>These papers describe the staircase method and the published tracking task. Their results do not establish an equivalence between Focus Lab speeds and published or commercial scores.</p>
     </section>
-    <section class="panel section-gap"><h2>日常练习与受控测评</h2><p>日常练习提供 2–4 个目标、5／20 轮与可选运动时长。20 个有效轮的练习计入 90 天计划。受控测评固定 8 球、4 目标、2 秒识别、8 秒追踪和 0.8 起始速度，开始前完成显示校准并确认观看距离。</p><p>受控测评是待验证的实验协议：最少收集 30 个有效轮和 8 次方向反转，最多 60 个有效轮。取最后 6 次反转速度的几何平均。反转不足、有效轮不够或触边超过 3 次时，阈值留空。20 轮日常练习仍采用后半程有效轮的速度指数。</p></section>
-    <section class="panel section-gap"><h2>暂停、中断与画面质量</h2><p>每轮由浏览器画面刷新驱动计时。手动暂停、切到后台、失去焦点或长帧，会将当前未答轮排除；继续时以相同速度重新随机，不更新阶梯。每次尝试和原因均保留。受控测评期间改变窗口、全屏或显示缩放后，应结束本次并重新开始。</p><p>本版的暂定质量规则是单帧间隔不超过 250 毫秒、追踪平均刷新不低于 24 帧／秒、阶段超时不超过 100 毫秒。这些是本产品的工程规则，支持设备与可靠性仍需验证。浏览器记录的是呈现时间估计，无法直接测出屏幕物理发光时刻。</p></section>
-    <section class="panel section-gap"><h2>校准与成绩比较</h2><p>使用标准卡片短边或尺子估计像素与物理尺寸，并手动填写眼睛到屏幕的距离。保持坐姿、距离、屏幕与浏览器缩放一致。普通屏幕显示三维透视，不包含双目立体显示。</p><p>成绩曲线只连接模式、起始速度、协议、评分、运动模型、画面尺寸和校准配置相同的会话。旧记录保留原分数，单独比较。旧版没有记录的时序和轨迹不会补造。</p></section>
-    <section class="panel section-gap"><h2>调速规则</h2><p>日常练习前 5 轮调速倍率 1.15，第 6–10 轮为 1.10，后续为 1.05；全对加速，否则减速。受控测评在对数速度上等幅上下调整，按反转数量逐步缩小步长；速度范围都是 0.1–4.0。该速度是本应用的相对尺度。</p><p>从 8 球中固定选择 4 球且全部正确，随机全对概率为 1/70；整轮全对率与目标命中比例分别显示。本版本成绩用于回看任务表现，不生成综合认知分或预期疗效。</p></section>
-    <section class="panel section-gap source-links"><h2>研究方法与开源来源</h2><p>三维场景采用 <a href="https://github.com/mrdoob/three.js/tree/r182" target="_blank" rel="noreferrer">Three.js r182</a>，保留 <a href="./vendor/THREE-LICENSE.txt" target="_blank">MIT 许可证</a>。训练流程参考 <a href="https://github.com/flowersteam/cognitive-testbattery" target="_blank" rel="noreferrer">cognitive-testbattery</a>。</p><p>测量设计参考 <a href="https://psychopy.org/api/data.html#psychopy.data.StairHandler" target="_blank" rel="noreferrer">PsychoPy 阶梯方法</a>、<a href="https://www.jspsych.org/v8/plugins/virtual-chinrest/" target="_blank" rel="noreferrer">jsPsych 校准思路</a>及<a href="https://www.jspsych.org/v8/overview/timing-accuracy/" target="_blank" rel="noreferrer">浏览器计时说明</a>。本页面自行实现相关逻辑，具体轮数、步长和质量界限属于本产品候选设计。</p><p>数据字段参考 <a href="https://bids-specification.readthedocs.io/en/stable/modality-specific-files/behavioral-experiments.html" target="_blank" rel="noreferrer">BIDS 行为数据规范</a>；当前导出为逐轮／事件 TSV 和 JSON 字典，不宣称完整数据集合规。多目标追踪成绩的改善与其他能力迁移需要独立验证，可参考 <a href="https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2020.00196/full" target="_blank" rel="noreferrer">84 人随机对照研究</a>。</p></section>
-    <section class="panel section-gap"><h2>计划、回放与记录</h2><p>90 天计划沿用你提供的 Everyday Focus 手册节奏，默认周一、三、五各两次标准练习。第 30、60、90 天可回看同条件成绩和备注。站立、平衡等附加活动为可选，默认坐姿。</p><p>新记录保存轨迹种子、有效性、帧统计、阶段和响应事件。详情中的回放用于核对轨迹，不计入成绩。记录留在当前浏览器，成绩页可导出 JSON 备份、逐轮表、事件表和字段说明；不同设备分别保存。</p></section></div></div>`;
+    <section class="panel section-gap"><h2>Practice and controlled sessions</h2><p>In practice, choose 2–4 targets, 5 or 20 rounds, and a tracking duration. Completing 20 valid rounds counts toward your 90-day plan. A controlled session fixes eight spheres, four targets, two seconds to identify, eight seconds to track and a starting speed of 0.8. Calibrate your display and confirm your viewing distance first.</p><p>The experimental protocol requires at least 30 valid rounds and eight reversals, with a maximum of 60 valid rounds. The threshold stays empty if there are too few rounds or reversals, or more than three boundary hits.</p></section>
+    <section class="panel section-gap"><h2>Interruptions and frame quality</h2><p>Browser frame updates drive each round. A pause, background tab, loss of focus or long frame excludes the current unanswered round. Resume to generate a fresh round at the same speed. Each attempt and its reason are recorded. If the window size, full-screen mode or zoom changes during a controlled session, end the session and start again.</p><p>The current quality limits are a maximum frame interval of 250 ms, a minimum average tracking rate of 24 fps and a maximum phase overrun of 100 ms. These engineering limits and supported devices need further validation. Browser timestamps estimate presentation time and do not measure physical light output.</p></section>
+    <section class="panel section-gap"><h2>Display calibration and comparisons</h2><p>Match the outline to a standard card edge or a ruler and enter the distance from your eyes to the screen. Keep your posture, viewing distance, screen and browser zoom consistent. The on-screen room uses perspective on a single display.</p><p>Trend lines connect sessions with matching mode, starting speed, protocol, scoring version, motion model, viewport and calibration. Earlier records keep their original scores and are compared separately. Missing timing or trajectory data remain unavailable.</p></section>
+    <section class="panel section-gap"><h2>How speed adapts</h2><p>Practice adjusts speed by factors of 1.15, 1.10 and 1.05 across the three round ranges. A controlled session makes symmetric changes on a logarithmic scale and reduces the step size as reversals accumulate. Both modes use the app’s relative speed range of 0.1–4.0.</p><p>Selecting all four targets from eight by chance has a probability of 1/70. The percentage of all-correct rounds and the proportion of individual targets found are different measures. Scores describe performance on this task.</p></section>
+    <section class="panel section-gap source-links"><h2>Methods and open source</h2><p>The scene uses <a href="https://github.com/mrdoob/three.js/tree/r182" target="_blank" rel="noreferrer">Three.js r182</a> under the <a href="./vendor/THREE-LICENSE.txt" target="_blank">MIT License</a>. The training flow draws on <a href="https://github.com/flowersteam/cognitive-testbattery" target="_blank" rel="noreferrer">cognitive-testbattery</a>.</p><p>The measurement design draws on <a href="https://psychopy.org/api/data.html#psychopy.data.StairHandler" target="_blank" rel="noreferrer">PsychoPy staircases</a>, <a href="https://www.jspsych.org/v8/plugins/virtual-chinrest/" target="_blank" rel="noreferrer">jsPsych display calibration</a> and <a href="https://www.jspsych.org/v8/overview/timing-accuracy/" target="_blank" rel="noreferrer">browser timing guidance</a>. Focus Lab implements its own trial counts, step sizes and quality limits.</p><p>Export fields reference the <a href="https://bids-specification.readthedocs.io/en/stable/modality-specific-files/behavioral-experiments.html" target="_blank" rel="noreferrer">BIDS behavioral data specification</a>. Focus Lab exports trial and event TSV files and a JSON dictionary. For research on transfer beyond the tracking task, see this <a href="https://www.frontiersin.org/journals/psychology/articles/10.3389/fpsyg.2020.00196/full" target="_blank" rel="noreferrer">randomized study of 84 participants</a>.</p></section>
+    <section class="panel section-gap"><h2>Plans, replays and records</h2><p>The 90-day plan follows the Everyday Focus playbook: two standard sessions on Monday, Wednesday and Friday. Review matching scores and notes on days 30, 60 and 90. Standing and balance tasks are optional. Seated practice is the default.</p><p>New records store trajectory seeds, validity, frame statistics, phase events and responses. Replays let you inspect saved trajectories. Each browser stores its own records. From History, download a JSON backup, trial and event tables, and a data dictionary.</p></section></div></div>`;
 }
 function downloadFile(content, name, type) {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a'); link.href = url; link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function exportData() {
+async function exportData() {
   try {
+    // A finished session is already available for download while queued to save.
+    if (writer.pending && !unsavedRecords.size) await writer.idle();
     let stored;
-    if (storageError) stored = localStorage.getItem('focus-tracker.v1');
-    else {
-      const backup = freshData();
-      for (const record of unsavedRecords.values()) {
-        const index = backup.sessions.findIndex(item => item.id === record.id);
-        if (index < 0) backup.sessions.push(record); else backup.sessions[index] = record;
+    let backup;
+    let message = 'Backup exported';
+    try {
+      stored = localStorage.getItem(STORAGE_KEY);
+      backup = loadData({ getItem: () => stored });
+    } catch (error) {
+      if (typeof stored === 'string' && !unsavedRecords.size) {
+        downloadFile(stored, 'focus-lab-original-' + dateKey() + '.txt', 'text/plain;charset=utf-8');
+        toast('Original browser data exported for recovery.');
+        return;
       }
-      stored = JSON.stringify(backup, null, 2);
+      if (storageError && !unsavedRecords.size) throw error;
+      backup = { ...data, sessions: [...data.sessions] };
+      if (typeof stored === 'string') backup.originalStorageText = stored;
+      message = typeof stored === 'string' ? 'Recovery backup includes the original browser data' : 'In-memory backup exported. Browser storage is unavailable';
     }
-    downloadFile(stored || '{}', 'focus-lab-' + dateKey() + '.json', 'application/json');
-    toast('备份已导出' + (unsavedRecords.size ? '，包含尚未写入本机的完整记录。' : ''));
+    for (const record of unsavedRecords.values()) {
+      const index = backup.sessions.findIndex(item => item.id === record.id);
+      if (index < 0) backup.sessions.push(record); else backup.sessions[index] = record;
+    }
+    downloadFile(JSON.stringify(backup, null, 2), 'focus-lab-' + dateKey() + '.json', 'application/json');
+    toast(message + (unsavedRecords.size ? '. Includes sessions awaiting local storage.' : '.'));
   }
-  catch (error) { toast('导出失败。' + error.message); }
+  catch (error) { toast('Export failed. ' + error.message); }
 }
-function downloadResearch(kind) {
+async function downloadResearch(kind) {
   try {
+    if (writer.pending) await writer.idle();
     const records = freshData().sessions;
     const content = kind === 'trials' ? exportTrialTSV(records) : kind === 'events' ? exportEventTSV(records) : exportDataDictionary();
     downloadFile(typeof content === 'string' ? content : JSON.stringify(content, null, 2), 'focus-lab-' + dateKey() + '-' + kind + (kind === 'dictionary' ? '.json' : '.tsv'), kind === 'dictionary' ? 'application/json' : 'text/tab-separated-values;charset=utf-8');
-    toast('分析文件已导出');
-  } catch (error) { toast('导出失败。' + error.message); }
+    toast('Analysis files exported');
+  } catch (error) { toast('Export failed. ' + error.message); }
 }
 function setShell(showApp) {
   document.body.classList.toggle('is-landing', !showApp);
@@ -281,14 +412,30 @@ function setShell(showApp) {
 function stopPageMotion() {
   pageMotion?.stop?.();
   pageMotion = null;
+  main.style.removeProperty('transform');
+  main.style.removeProperty('opacity');
+}
+function updateMobileAction(next) {
+  primaryObserver?.disconnect();
+  primaryObserver = null;
+  const dock = document.querySelector('#mobile-primary');
+  dock.hidden = !['home', 'dashboard', 'plan', 'guide'].includes(next);
+  if (dock.hidden) return;
+  const scope = next === 'home' ? document.querySelector('.landing-hero') : main;
+  const inline = scope?.querySelector('[data-action="train"]');
+  if (!inline) return;
+  if (!('IntersectionObserver' in window)) { dock.hidden = true; return; }
+  primaryObserver = new IntersectionObserver(([entry]) => { dock.hidden = entry.isIntersecting; }, { threshold: 0 });
+  primaryObserver.observe(inline);
 }
 async function enterPage(element) {
   stopPageMotion();
+  const expectedRoute = route;
   if (!element || reducedMotion() || document.body.classList.contains('is-tracking')) return;
   try {
     const motion = await loadMotion();
-    if (!element.isConnected || document.body.classList.contains('is-tracking')) return;
-    pageMotion = motion.animate(element, { opacity: [0, 1], transform: ['translateY(8px)', 'translateY(0px)'] }, { duration: 0.2, ease: [0.16, 1, 0.3, 1] });
+    if (!element.isConnected || route !== expectedRoute || document.body.classList.contains('is-tracking')) return;
+    pageMotion = motion.animate(element, { opacity: [0, 1] }, { duration: 0.2, ease: [0.16, 1, 0.3, 1] });
   } catch { /* the page still works without the motion file */ }
 }
 function revealResult() {
@@ -313,36 +460,37 @@ function loadMotion() {
 }
 function navigate(next) {
   if (!next) next = 'home';
-  else if (!labels[next]) next = 'dashboard';
+  else if (!Object.hasOwn(routeKeys, next)) next = 'dashboard';
+  if (finalSavePending) {
+    if (next !== route) leavingFor = next;
+    history.replaceState(null, '', '#' + route);
+    return;
+  }
   if (trainingView?.active && next !== route) { history.replaceState(null, '', '#' + route); askLeave(next); return; }
   stopPageMotion();
   destroyTour();
+  homeFilm.stop();
   replay?.close(); replay = null;
   if (trainingView) { trainingView.destroy(); trainingView = null; }
   document.body.classList.remove('is-tracking');
   route = next;
+  document.body.dataset.page = next;
   history.replaceState(null, '', '#' + next);
   document.querySelector('#breadcrumb').textContent = t(routeKeys[next]);
-  document.querySelectorAll('[data-page]').forEach(link => {
+  document.querySelectorAll('a[data-page], button[data-page]').forEach(link => {
     link.classList.toggle('active', link.dataset.page === next);
     if (link.dataset.page === next) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   });
   setShell(next !== 'home');
-  if (next === 'home') { window.scrollTo(0, 0); enterPage(document.querySelector('#landing-top')); return; }
+  if (next === 'home') { window.scrollTo(0, 0); updateMobileAction(next); homeFilm.start(); return; }
   try { if (!storageError) data = loadData(); } catch (error) { storageError = error.message; }
   ({ dashboard: renderDashboard, training: renderTraining, history: renderHistory, plan: renderPlan, guide: renderGuide, result: renderResult })[next]();
   window.scrollTo(0, 0);
+  updateMobileAction(next);
+  main.focus({ preventScroll: true });
   if (next !== 'training') enterPage(main);
 }
 document.addEventListener('click', event => {
-  const language = event.target.closest('.lang-toggle');
-  if (language) {
-    event.preventDefault();
-    if (trainingView?.active) { toast(L('训练进行中，完成或结束后再切换语言。', 'Finish or leave the session before changing language.')); return; }
-    setLocale(getLocale() === 'en' ? 'zh' : 'en');
-    if (route && route !== 'home') navigate(route);
-    return;
-  }
   if (event.target.closest('#open-tour')) {
     event.preventDefault();
     try { sessionStorage.setItem('focus-lab.tour-now', '1'); } catch { /* the training page can still open the guide */ }
@@ -355,7 +503,7 @@ document.addEventListener('click', event => {
     document.getElementById(scroll.dataset.scroll)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
     return;
   }
-  const nav = event.target.closest('[data-page]');
+  const nav = event.target.closest('a[data-page], button[data-page]');
   if (nav) { event.preventDefault(); if (nav.dataset.page !== route) navigate(nav.dataset.page); return; }
   const action = event.target.closest('[data-action]');
   if (action) {
@@ -365,7 +513,7 @@ document.addEventListener('click', event => {
     else if (name === 'export-events') downloadResearch('events');
     else if (name === 'export-dictionary') downloadResearch('dictionary');
     else if (['train', 'quick', 'assess'].includes(name)) {
-      if (!trainingView?.active) {
+      if (!finalSavePending && !trainingView?.active) {
         navigate('training');
         trainingView.$('#training-mode').value = name === 'assess' ? 'assessment' : 'practice';
         trainingView.modeChanged();
@@ -382,10 +530,15 @@ document.querySelector('#help-button').addEventListener('click', () => navigate(
 document.querySelector('#cancel-leave').addEventListener('click', () => { document.querySelector('#confirm-dialog').close(); leavingFor = null; trainingView?.resume(); restoreFocus(); });
 document.querySelector('#confirm-leave').addEventListener('click', stopSessionAndLeave);
 document.querySelector('#confirm-dialog').addEventListener('cancel', () => { leavingFor = null; trainingView?.resume(); restoreFocus(); });
-window.addEventListener('beforeunload', event => { if (trainingView?.active || unsavedRecords.size) { event.preventDefault(); event.returnValue = ''; } });
+window.addEventListener('beforeunload', event => { if (trainingView?.active || writer.pending || unsavedRecords.size) { event.preventDefault(); event.returnValue = ''; } });
 window.addEventListener('hashchange', () => { const next = location.hash.slice(1) || 'home'; if (next !== route) navigate(next); });
-window.addEventListener('storage', event => { if (event.key === 'focus-tracker.v1' && !trainingView?.active) { try { data = loadData(); navigate(route); } catch (error) { toast(error.message); } } });
+window.addEventListener('storage', event => {
+  if (event.key !== STORAGE_KEY && event.key !== null) return;
+  // Form drafts and a live training view belong to this tab. Read-only views
+  // may refresh immediately and all other routes reload data on entry.
+  if (route === 'dashboard' || route === 'history') navigate(route);
+});
 document.addEventListener('keydown', event => trainingView?.keydown(event));
-document.querySelector('#date-label').textContent = new Date().toLocaleDateString(getLocale() === 'en' ? 'en-US' : 'zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
+document.querySelector('#date-label').textContent = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', weekday: 'long' });
 applyStatic();
 navigate(location.hash.slice(1) || 'home');

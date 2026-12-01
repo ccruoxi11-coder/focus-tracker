@@ -10,13 +10,13 @@ const UNITS_PER_SPEED = 2.2;
 
 export function validateSpeed(speed) {
   if (!Number.isFinite(speed) || speed < 0.1 || speed > 4) {
-    throw new RangeError('速度需在 0.1 至 4.0 之间。');
+    throw new RangeError('Speed must be between 0.1 and 4.0.');
   }
   return speed;
 }
 
 export function createRandom(seed) {
-  if (!Number.isSafeInteger(seed)) throw new TypeError('随机种子需为整数。');
+  if (!Number.isSafeInteger(seed)) throw new TypeError('The random seed must be an integer.');
   let state = seed >>> 0;
   return function random() {
     state += 0x6D2B79F5;
@@ -29,7 +29,7 @@ export function createRandom(seed) {
 
 export function createWorld({ seed = 1, count = 8, speed = 1 } = {}) {
   if (!Number.isInteger(count) || count < 1 || count > 16) {
-    throw new RangeError('球体数量需为 1 至 16 的整数。');
+    throw new RangeError('Choose a whole number of spheres between 1 and 16.');
   }
   validateSpeed(speed);
   const random = createRandom(seed);
@@ -49,7 +49,7 @@ export function createWorld({ seed = 1, count = 8, speed = 1 } = {}) {
       });
       if (separated) { candidate = { x, y, z }; break; }
     }
-    if (!candidate) throw new Error('无法生成互不重叠的球体，请重新开始这一轮。');
+    if (!candidate) throw new Error('Unable to place spheres without overlap. Restart this round.');
     const azimuth = random() * Math.PI * 2;
     const height = random() * 1.4 - 0.7;
     const horizontal = Math.sqrt(1 - height * height);
@@ -140,7 +140,7 @@ function fixedStep(world) {
 
 export function advanceWorld(world, seconds) {
   if (!Number.isFinite(seconds) || seconds < 0 || seconds > 60) {
-    throw new RangeError('动画时间需为 0 至 60 秒之间的有效数字。');
+    throw new RangeError('Animation time must be a number between 0 and 60 seconds.');
   }
   world.accumulator += seconds;
   while (world.accumulator + 0.0000000001 >= FIXED_STEP) {

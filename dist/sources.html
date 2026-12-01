@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#e9ebee">
+  <title>Exhibit credits · Focus Lab</title>
+  <link rel="icon" href="./favicon.svg?v=11" type="image/svg+xml">
+  <link rel="stylesheet" href="./optical-theme.css?v=11">
+  <style>
+    * { box-sizing: border-box; }
+    html { background: var(--bg); }
+    body { margin: 0; color: var(--ink); font: 1rem/1.7 system-ui, sans-serif; }
+    body > header, main { width: min(100% - 40px, 48rem); margin: auto; }
+    header { padding: 20px 0; border-bottom: 1px solid var(--line); }
+    main { padding: clamp(24px, 5vw, 56px) 0 64px; }
+    h1, h2 { line-height: 1.25; text-wrap: balance; }
+    h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.25rem); letter-spacing: -.035em; }
+    h2 { margin: 0 0 12px; font-size: 1.4rem; }
+    section { margin-top: 24px; padding: 24px clamp(16px, 4vw, 32px); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+    p { margin: 10px 0 0; }
+    .detail { color: var(--muted); }
+    ul { display: flex; flex-wrap: wrap; column-gap: 20px; list-style: none; margin: 12px 0 0; padding: 0; }
+    a { color: var(--accent); text-underline-offset: 3px; overflow-wrap: anywhere; }
+    li a { display: inline-block; padding: 7px 0; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <header><a href="./#home"><span aria-hidden="true">← </span>Back to Focus Lab</a></header>
+  <main>
+    <h1>Exhibit credits</h1>
+    <p class="detail">An original study of fiber paths opens the exhibition. A reconstructed neuron and an eight-sphere tracking exercise follow.</p>
+    <section id="fibers">
+      <h2>Neural fibers · an original study</h2>
+      <p>Focus Lab designed the paths, colors and lighting of these interlacing curves. Scrolling changes the viewing angle to reveal how the strands pass in front of one another.</p>
+      <p class="detail">For the science of estimating white matter fiber orientation from diffusion MRI, see the Human Connectome Project’s introduction.</p>
+      <ul>
+        <li><a href="https://www.humanconnectome.org/study/hcp-young-adult/project-protocol/diffusion-tractography">Further reading · Diffusion tractography</a></li>
+      </ul>
+    </section>
+    <section id="neuron">
+      <h2>Hippocampal CA1 pyramidal neuron</h2>
+      <p>Amaral archive, female Sprague-Dawley rat (<i>Rattus norvegicus</i>). Cell c91662 is catalogued as NeuroMorpho.Org NMO_00227, from the 1995 study by Ishizuka, Cowan and Amaral.</p>
+      <p class="detail">The standardized SWC preserves 1,510 samples and their connections across the soma, basal and apical dendrites, and a partial axon. This reconstruction was corrected in platform release 6.1. Focus Lab repackaged the coordinates, adjusted line thickness, and colored the dendrites steel blue and the axon amber. The progressive reveal illustrates the traced shape.</p>
+      <ul>
+        <li><a href="https://neuromorpho.org/neuron_info.jsp?neuron_name=c91662">NeuroMorpho.Org · NMO_00227</a></li>
+        <li><a href="https://doi.org/10.1002/cne.903620103">Ishizuka et al., 1995</a></li>
+        <li><a href="https://doi.org/10.1096/fba.2024-00048">Tecuatl et al., 2024 · RRID:SCR_002145</a></li>
+        <li><a href="https://neuromorpho.org/useterm.jsp">Archive terms</a></li>
+        <li><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></li>
+        <li><a href="./media/neuron-source.json?v=10">Neuron credits (JSON)</a></li>
+        <li><a href="./media/neuron-reference.webp">View the frontal reconstruction</a></li>
+      </ul>
+    </section>
+    <section id="tracking">
+      <h2>Visual tracking</h2>
+      <p>An original Focus Lab demonstration. Particles gather into eight spheres, targets are highlighted, the spheres move, and then they stop for recall. The posters and film use these same exhibit scenes. Viewing them creates no practice record or assessment of treatment effects.</p>
+    </section>
+  </main>
+</body>
+</html>

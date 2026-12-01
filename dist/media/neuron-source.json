@@ -1,0 +1,50 @@
+{
+  "name": "c91662",
+  "id": "NMO_00227",
+  "archive": "Amaral",
+  "species": "Rattus norvegicus (Sprague-Dawley rat), female",
+  "region": "Hippocampus, CA1",
+  "cell": "Pyramidal principal neuron",
+  "domains": "Soma, basal and apical dendrites, partial axon",
+  "version": "Standardized CNG SWC, corrected in NeuroMorpho.Org release 6.1 (May 2015); pinned by SHA-256",
+  "retrieved": "2026-11-30",
+  "source": "https://neuromorpho.org/neuron_info.jsp?neuron_name=c91662",
+  "metadata": "https://neuromorpho.org/api/neuron/id/227",
+  "swc": "https://neuromorpho.org/dableFiles/amaral/CNG%20version/c91662.CNG.swc",
+  "swcSha256": "61924f6c5c52a28a158e5f163a8143de66b8f85f95346a23a024db429d3a16bd",
+  "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "terms": "https://neuromorpho.org/useterm.jsp",
+  "credit": "Ishizuka, Cowan & Amaral (1995), Amaral archive; NeuroMorpho.Org (RRID:SCR_002145); Tecuatl, Ljungquist & Ascoli (2024).",
+  "publications": [
+    {
+      "citation": "Ishizuka N, Cowan WM, Amaral DG (1995). A quantitative analysis of the dendritic organization of pyramidal cells in the rat hippocampus. Journal of Comparative Neurology 362(1), 17–45.",
+      "doi": "https://doi.org/10.1002/cne.903620103",
+      "pubmed": "https://pubmed.ncbi.nlm.nih.gov/8576427/"
+    },
+    {
+      "citation": "Tecuatl C, Ljungquist B, Ascoli GA (2024). Accelerating the continuous community sharing of digital neuromorphology data. FASEB BioAdvances 6(7), 207–221.",
+      "doi": "https://doi.org/10.1096/fba.2024-00048"
+    }
+  ],
+  "geometry": {
+    "file": "neuron.json",
+    "fields": ["x", "y", "z", "radius", "parentIndex", "swcType"],
+    "units": "micrometres",
+    "swcTypes": {"1": "soma", "2": "axon", "3": "basal dendrite", "4": "apical dendrite"},
+    "samples": 1510
+  },
+  "offlineReference": {
+    "file": "neuron-reference.webp",
+    "dimensions": [840, 1080],
+    "method": "Morphapi reads the standardized 3D tracing; neurites are drawn as 1.4 µm display-radius tubes and the soma as a sphere. A brainrender Neuron actor and an orthographic camera produce a single-colour front projection independent of the homepage animation.",
+    "somaNote": "The SWC header describes a single soma outline averaged into three points. MorphIO reports that this triplet is oblique to all coordinate axes. The reference plate represents the soma by its centre and recorded radius.",
+    "software": [
+      {"name": "BrainGlobe morphapi", "version": "0.3.4", "source": "https://github.com/brainglobe/morphapi"},
+      {"name": "BrainGlobe brainrender", "version": "2.2.4", "source": "https://github.com/brainglobe/brainrender", "citation": "https://doi.org/10.7554/eLife.65751"}
+    ],
+    "rebuild": "python scripts/prepare-neuron.py --reference"
+  },
+  "changes": "FocusLab repacked every coordinate, radius, type and parent edge in the standardized SWC into JSON. Parent references were converted to zero-based array indices; the root uses -1. The camera, colours, display thickness and progressive branch reveal are exhibition choices. Only the traced morphology is experimental data.",
+  "note": "Female rat hippocampal CA1 pyramidal neuron with traced dendrites and a partially reconstructed axon. The tracing is static. Branches appear progressively in the exhibition animation."
+}

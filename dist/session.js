@@ -1,18 +1,18 @@
-import { makeId, adjustSpeed, summarizeSession } from './model.js?v=2.0.0';
-import { APP_VERSION, makeProtocol, createStaircase, advanceStaircase, shouldFinishAssessment, summarizeAssessment, comparisonKey } from './protocol.js?v=2.0.0';
-import { createRandom } from './physics.js?v=2.0.0';
-import { summarizeFrames, qualityReason } from './presentation.js?v=2.0.0';
+import { makeId, adjustSpeed, summarizeSession } from './model.js?v=12';
+import { APP_VERSION, makeProtocol, createStaircase, advanceStaircase, shouldFinishAssessment, summarizeAssessment, comparisonKey } from './protocol.js?v=12';
+import { createRandom } from './physics.js?v=10';
+import { summarizeFrames, qualityReason } from './presentation.js?v=10';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const round = value => Math.round(value * 1000) / 1000;
 const defaultSeed = () => globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
 
 export const REASONS = {
-  manual_pause: '手动暂停', hidden: '页面进入后台', focus_lost: '页面失去焦点',
-  frame_gap: '画面出现长时间停顿', low_fps: '当前画面刷新偏慢',
-  phase_overrun: '呈现时间超出本版质量范围', simulation_mismatch: '运动与显示时间不一致',
-  geometry_changed: '窗口或全屏尺寸改变', display_changed: '屏幕或缩放设置改变',
-  webgl_lost: '三维画面中断', session_ended: '练习提前结束'
+  manual_pause: 'Manual pause', hidden: 'Page moved to the background', focus_lost: 'Window lost focus',
+  frame_gap: 'Long frame interval', low_fps: 'Frame rate too low',
+  phase_overrun: 'Phase timing exceeded the quality limit', simulation_mismatch: 'Motion and display timing differed',
+  geometry_changed: 'Window or full-screen dimensions changed', display_changed: 'Display or zoom changed',
+  webgl_lost: 'The 3D display was interrupted', session_ended: 'Session ended early'
 };
 
 /** A presentation-driven session. It owns no wall-clock stage timers or rendering. */
@@ -285,7 +285,7 @@ export class SessionRunner {
       this.record.summary.score = null;
       this.record.summary.speedEstimate = null;
       this.record.summary.stable = false;
-      this.record.summary.qualityReason = !completed ? '本次测评未完成，阈值留空。' : '显示条件发生变化，阈值留空。';
+      this.record.summary.qualityReason = !completed ? 'The controlled session was incomplete. No threshold is available.' : 'Display conditions changed. No threshold is available.';
     }
     this.finished = true;
     this.phase = 'idle';

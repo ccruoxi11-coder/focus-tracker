@@ -73,8 +73,11 @@ test('legacy records gain defaults while original results are preserved without 
 });
 
 test('malformed storage is surfaced and never reset or overwritten', () => {
+  const truncated = memoryStorage('');
+  assert.throws(() => loadData(truncated), /preserve the original records/i);
+  assert.equal(truncated.writes, 0);
   const bad = memoryStorage('{not valid');
-  assert.throws(() => loadData(bad), /保留原记录/);
+  assert.throws(() => loadData(bad), /preserve the original records/i);
   assert.equal(bad.writes, 0);
   assert.equal(bad.value, '{not valid');
   for (const value of [{ version: 2 }, { sessions: {} }, { sessions: [null] }, { plan: { startDate: '2026-02-30' } }]) {
@@ -82,12 +85,12 @@ test('malformed storage is surfaced and never reset or overwritten', () => {
     assert.throws(() => loadData(storage));
     assert.equal(storage.writes, 0);
   }
-  assert.throws(() => loadData({ getItem() { throw new Error('blocked'); } }), /存储权限/);
+  assert.throws(() => loadData({ getItem() { throw new Error('blocked'); } }), /storage permissions/i);
 });
 
 test('save failures preserve caller state and append rereads records and is idempotent', () => {
   const original = defaultData();
-  assert.throws(() => saveData(original, { setItem() { throw new Error('quota'); } }), /保存失败/);
+  assert.throws(() => saveData(original, { setItem() { throw new Error('quota'); } }), /Save failed/i);
   assert.deepEqual(original.sessions, []);
   const storage = memoryStorage();
   const first = session();
@@ -96,7 +99,7 @@ test('save failures preserve caller state and append rereads records and is idem
   appendSession(second, storage);
   appendSession(first, storage);
   assert.deepEqual(loadData(storage).sessions.map(value => value.id), [first.id, second.id]);
-  assert.throws(() => appendSession({}, storage), /编号/);
+  assert.throws(() => appendSession({}, storage), /session ID/i);
 });
 
 test('adaptation uses progressively smaller reversible steps with supported bounds', () => {
@@ -216,7 +219,7 @@ test('plan phases use calendar days, support future starts and do not force a ba
   assert.equal(getPlan(data, new Date('2026-01-30T12:00:00')).phase.index, 1);
   const second = getPlan(data, new Date('2026-01-31T12:00:00'));
   assert.equal(second.phase.index, 2);
-  assert.match(second.phase.detail, /可选/);
+  assert.match(second.phase.detail, /optional/i);
   assert.equal(getPlan(data, new Date('2026-03-02T12:00:00')).phase.index, 3);
   const completed = getPlan(data, new Date('2026-04-01T12:00:00'));
   assert.equal(completed.day, 90);
@@ -299,6 +302,21 @@ test('a newly started pending attempt is distinct from an explicitly invalid att
   assert.equal(result.hitRate, 100);
 });
 
+test('practice history uses the same exclusions as the exported rounds', () => {
+  const answered = { speed: 1, correct: true, hits: 4, targetCount: 4 };
+  const result = summarizeSession([
+    answered,
+    { ...answered, speed: 2, invalid: true },
+    { ...answered, speed: 2, quality: { valid: false } },
+    { ...answered, speed: 3, valid: null },
+    { ...answered, speed: 3, status: 'pending' }
+  ]);
+  assert.equal(result.totalTrials, 1);
+  assert.equal(result.invalidTrials, 2);
+  assert.equal(result.pendingTrials, 2);
+  assert.equal(result.score, 1);
+});
+
 test('an assessment null threshold is authoritative and never falls back to a practice index', () => {
   const record = versionedSession({
     mode: 'assessment',
@@ -324,6 +342,18 @@ test('an assessment null threshold is authoritative and never falls back to a pr
   summary.score = 99;
   assert.equal(estimated.summary.score, 1.731);
   assert.equal(getStats({ ...data, sessions: [estimated] }, { comparisonKey: record.comparisonKey }).lastScore, 1.731);
+  for (const disqualified of [
+    { ...estimated, summary: { ...estimated.summary, stable: false } },
+    { ...estimated, quality: { comparable: false } },
+    { ...estimated, completed: false }
+  ]) {
+    const displayed = sessionSummary(disqualified);
+    assert.equal(displayed.score, null);
+    assert.equal(displayed.speedEstimate, null);
+    assert.equal(displayed.stable, false);
+    assert.equal(getStats({ ...data, sessions: [disqualified] }, { comparisonKey: record.comparisonKey }).lastScore, null);
+    assert.equal(disqualified.summary.score, 1.731, 'the original backup retains the saved value');
+  }
   for (const invalid of [undefined, { score: -1, totalTrials: 20 }, { score: 0.8, totalTrials: 2.5 }, { totalTrials: 20 }]) {
     assert.equal(sessionSummary({ ...record, summary: invalid }), null);
   }
@@ -464,7 +494,7 @@ test('upsert rereads current state and replaces checkpoints by id without losing
   assert.equal(loadData(storage).sessions.filter(record => record.id === checkpoint.id).length, 1);
   const before = storage.value;
   const failed = { getItem: storage.getItem, setItem() { throw new Error('quota'); } };
-  assert.throws(() => upsertSession({ ...finished, note: 'unsaved' }, failed), /保存失败/);
+  assert.throws(() => upsertSession({ ...finished, note: 'unsaved' }, failed), /Save failed/i);
   assert.equal(storage.value, before);
-  assert.throws(() => upsertSession({ id: ' ' }, storage), /编号/);
+  assert.throws(() => upsertSession({ id: ' ' }, storage), /session ID/i);
 });

@@ -1,6 +1,6 @@
  检索与实现来源
 
-以下仓库已通过 GitHub 连接器检查 README、仓库文件和可用的许可证正文。训练网页的运行库为 Three.js；另使用工具分析公开前端，研究项目用于判断玩法、测量结构与可复用范围。未将其他项目的任务代码或原站程序放入训练产品分发目录。
+训练和首页展品采用 Three.js，首页滚动联动采用 Motion。下表记录图形库、训练流程和测量方法的研究来源；解剖展品的作者、版本与许可见本文「首页展品与媒体」。
 
 ## GitHub 项目
 
@@ -59,6 +59,20 @@ webcrack 的 [README](https://github.com/j4k0xb/webcrack/blob/163192db78d1953991
 - [Introducing NeuroTracker for Golfing Performance](https://www.neurotrackerx.com/post/introducing-neurotracker-for-golfing-performance) 介绍经典设置为 4 个目标加 4 个干扰球，运动 8 秒后识别，并区分立体 3D 所需的显示条件。
 
 官网网页、公开脚本和用户截图作为功能研究材料，未将其品牌素材、宣传成绩或专有程序加入产品分发目录。本版本实现普通屏幕透视 3D，未实现其双目立体显示或验证其完整评分算法。v2 的候选测评不是对商业品牌官方阈值算法的还原。
+
+## 首页展品与媒体
+
+网页中的[展品来源与署名](dist/sources.html)可随首页语言显示。神经元重建的原始文件、版本、许可和各项转换记录于[神经元清单](dist/media/neuron-source.json)。
+
+| 展品 | 引用与许可 | 展示加工 |
+| --- | --- | --- |
+| 神经纤维 | Focus Lab 原创概念作品。纤维束走向的科学背景见 [Human Connectome Project 的扩散纤维追踪介绍](https://www.humanconnectome.org/study/hcp-young-adult/project-protocol/diffusion-tractography) | 路径由程序曲线生成。配色、光照和滚动视角用于呈现线束的空间关系。 |
+| 海马 CA1 锥体神经元 | Amaral 馆藏，雌性 Sprague-Dawley 大鼠，c91662，[NeuroMorpho.Org NMO_00227](https://neuromorpho.org/neuron_info.jsp?neuron_name=c91662)。[原论文 Ishizuka、Cowan、Amaral，1995](https://doi.org/10.1002/cne.903620103)。平台 RRID:SCR_002145，[Tecuatl 等，2024](https://doi.org/10.1096/fba.2024-00048)。按[平台使用条款](https://neuromorpho.org/useterm.jsp)署名，采用 CC BY 4.0 | 标准化 SWC 来自 6.1 版修订记录。保留 1,510 个采样点的坐标、半径、类型及连接关系，转换为 JSON。线宽与分支显现是展陈效果；原始重建包含胞体、树突和部分轴突。 |
+| 八球视觉追踪 | Focus Lab 原创场景 | 粒子汇成八球后演示识别、追踪与回忆。演示独立于训练会话及计分。 |
+
+网页运行时使用 [Three.js r182](https://github.com/mrdoob/three.js/tree/r182) 绘制展品和 [Motion](https://github.com/motiondivision/motion) 联动滚动，随附 MIT 许可。神经元由准备脚本读取官方 API 与 SWC 转换。BrainGlobe 的 [morphapi](https://github.com/brainglobe/morphapi) 和 [brainrender](https://github.com/brainglobe/brainrender) 实际用于离线读取细胞和渲染[单细胞正视对照图](dist/media/neuron-reference.webp)，版本分别为 0.3.4 和 2.2.4。当前海报和影片由 `scripts/render-home-media.mjs` 直接从首页场景生成，[媒体清单](dist/media/manifest.json)列出导出文件和视频参数。
+
+首页叠卡的层次参考 [Codrops 3DStackMotion](https://github.com/codrops/3DStackMotion) 与 [CSS Stacking Cards](https://scroll-driven-animations.style/demos/stacking-cards/css/)，卡内海报的裁切与相对位移参考 [simpleParallax.js](https://github.com/geosigno/simpleParallax.js)。本项目用现有 Motion 统一处理滚动进度和按钮回弹。
 
 ## 用户提供的 90 天手册
 
