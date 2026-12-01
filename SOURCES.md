@@ -72,6 +72,8 @@ webcrack 的 [README](https://github.com/j4k0xb/webcrack/blob/163192db78d1953991
 
 网页运行时使用 [Three.js r182](https://github.com/mrdoob/three.js/tree/r182) 绘制展品和 [Motion](https://github.com/motiondivision/motion) 联动滚动，随附 MIT 许可。神经元由准备脚本读取官方 API 与 SWC 转换。BrainGlobe 的 [morphapi](https://github.com/brainglobe/morphapi) 和 [brainrender](https://github.com/brainglobe/brainrender) 实际用于离线读取细胞和渲染[单细胞正视对照图](dist/media/neuron-reference.webp)，版本分别为 0.3.4 和 2.2.4。当前海报和影片由 `scripts/render-home-media.mjs` 直接从首页场景生成，[媒体清单](dist/media/manifest.json)列出导出文件和视频参数。
 
+首页叠卡的层次参考 [Codrops 3DStackMotion](https://github.com/codrops/3DStackMotion) 与 [CSS Stacking Cards](https://scroll-driven-animations.style/demos/stacking-cards/css/)，卡内海报的裁切与相对位移参考 [simpleParallax.js](https://github.com/geosigno/simpleParallax.js)。本项目用现有 Motion 统一处理滚动进度和按钮回弹。
+
 ## 用户提供的 90 天手册
 
 来源为用户附件 [NeuroTracker-everyday-focus-90-Day-Playbook.pdf](<G:/WeChatData/xwechat_files/wxid_wj500xrutzhv22_b405/msg/file/2026-11/NeuroTracker-everyday-focus-90-Day-Playbook.pdf>)，原件未随项目分发。

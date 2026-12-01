@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="./ui.css?v=2">
   <link rel="stylesheet" href="./polish.css?v=3.0.0">
   <link rel="stylesheet" href="./mobile-controls.css?v=3.0.0">
-  <link rel="stylesheet" href="./film.css?v=5">
+  <link rel="stylesheet" href="./film.css?v=7">
 </head>
 <body>
   <div id="landing">
@@ -43,21 +43,35 @@
             <p id="film-description">记住目标，跟随移动，停下后再找回来。</p>
           </div>
           <figure class="specimen-plate">
-            <div class="film-visual" aria-hidden="true">
-              <img class="film-poster" src="./media/focus-fibers.webp" width="1280" height="960" fetchpriority="high" alt="">
-              <canvas id="film-canvas" hidden></canvas>
+            <div class="film-deck" aria-hidden="true">
+              <div class="exhibit-card" data-card="0">
+                <div class="film-visual film-media-slot">
+                  <img class="film-poster" src="./media/focus-fibers.webp" width="1280" height="960" fetchpriority="high" alt="">
+                  <canvas id="film-canvas" hidden></canvas>
+                </div>
+              </div>
+              <div class="exhibit-card" data-card="1" inert>
+                <div class="film-visual film-media-slot">
+                  <img class="film-poster" src="./media/focus-neuron.webp" width="1280" height="960" loading="lazy" alt="">
+                </div>
+              </div>
+              <div class="exhibit-card" data-card="2" inert>
+                <div class="film-visual film-media-slot">
+                  <img class="film-poster" src="./media/focus-tracking.webp" width="1280" height="960" loading="lazy" alt="">
+                </div>
+              </div>
             </div>
             <figcaption class="specimen-legend"><span id="specimen-name">神经纤维 · 走向示意</span><a href="./sources.html#fibers" id="specimen-credit">FocusLab · 原创视觉</a></figcaption>
           </figure>
           <div class="film-bottom">
             <div class="film-chapters" role="group" aria-label="展示主题 / Exhibit themes">
-              <button type="button" data-story-step="0" aria-pressed="true"><span class="lang-zh">神经纤维</span><span class="lang-en">Neural fibers</span></button>
-              <button type="button" data-story-step="1" aria-pressed="false"><span class="lang-zh">神经元</span><span class="lang-en">Neuron</span></button>
-              <button type="button" data-story-step="2" aria-pressed="false"><span class="lang-zh">视觉追踪</span><span class="lang-en">Tracking</span></button>
+              <button type="button" data-story-step="0" aria-pressed="true"><span class="jelly-button-skin" aria-hidden="true"></span><span class="lang-zh">神经纤维</span><span class="lang-en">Neural fibers</span></button>
+              <button type="button" data-story-step="1" aria-pressed="false"><span class="jelly-button-skin" aria-hidden="true"></span><span class="lang-zh">神经元</span><span class="lang-en">Neuron</span></button>
+              <button type="button" data-story-step="2" aria-pressed="false"><span class="jelly-button-skin" aria-hidden="true"></span><span class="lang-zh">视觉追踪</span><span class="lang-en">Tracking</span></button>
             </div>
             <div class="landing-actions film-actions">
-              <button class="button" type="button" data-action="train" data-i18n="startPractice">开始练习</button>
-              <button class="button secondary" type="button" data-story-watch><span class="lang-zh">播放演示</span><span class="lang-en">Watch the film</span><span class="film-play" aria-hidden="true">▶</span></button>
+              <button class="button" type="button" data-action="train"><span class="jelly-button-skin" aria-hidden="true"></span><span data-i18n="startPractice">开始练习</span></button>
+              <button class="button secondary" type="button" data-story-watch><span class="jelly-button-skin" aria-hidden="true"></span><span class="lang-zh">播放演示</span><span class="lang-en">Watch the film</span><span class="film-play" aria-hidden="true">▶</span></button>
             </div>
             <div class="film-links"><button class="text-link" data-action="quick" data-i18n="quick">5 轮快速体验</button><button class="text-link" data-action="assess" data-i18n="assess">受控测评</button><button class="text-link" id="open-tour" data-i18n="tour">查看引导</button></div>
             <div class="film-progress" aria-hidden="true"><i></i></div>
@@ -238,6 +252,6 @@
       document.body.dataset.page = showLanding ? 'home' : route;
     })();
   </script>
-  <script type="module" src="./app.js?v=6"></script>
+  <script type="module" src="./app.js?v=7"></script>
 </body>
 </html>

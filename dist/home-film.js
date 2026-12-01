@@ -2,7 +2,8 @@ import { getLocale, onLocale } from './i18n.js?v=1';
 
 const clamp = value => Math.max(0, Math.min(1, value));
 const stops = [.06, .55, .774];
-const posters = ['focus-fibers', 'focus-neuron', 'focus-tracking'];
+// Each handover spans 19% of the scroll track, centred on the exhibit boundary.
+const enter = (p, boundary) => clamp((p - boundary + .095) / .19);
 const copy = {
   zh: [
     ['从看见结构，\n到练习专注。', '记住目标，跟随移动，停下后再找回来。', '神经纤维 · 走向示意', 'FocusLab · 原创视觉'],
@@ -18,8 +19,10 @@ const copy = {
 
 export function createHomeFilm(root, { loadMotion }) {
   const canvas = root.querySelector('#film-canvas');
-  const poster = root.querySelector('.film-poster');
-  const visual = root.querySelector('.film-visual');
+  const deck = root.querySelector('.film-deck');
+  const cards = [...deck.querySelectorAll('[data-card]')];
+  const slots = cards.map(card => card.querySelector('.film-visual'));
+  const selectors = [...root.querySelectorAll('[data-story-step]')];
   const dialog = document.querySelector('#film-video-dialog');
   const video = document.querySelector('#focus-demo-video');
   const status = dialog.querySelector('.film-video-status');
@@ -29,9 +32,29 @@ export function createHomeFilm(root, { loadMotion }) {
   const staticMode = () => preference.matches || connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType);
   const abort = new AbortController();
   let active = false, generation = 0, scene = null, cancelScroll = null;
-  let resizeObserver = null, progress = 0, chapter = -1, returnFocus = null;
+  let resizeObserver = null, headerObserver = null, progress = 0, chapter = -1, returnFocus = null;
   let lifecycle = null, ready = new Set(), loading = new Set(), failed = new Set();
+  let motionApi = null, pressedSkin = null, pressingPointer = null;
+  const springs = new Map();
   const text = (zh, en) => getLocale() === 'en' ? en : zh;
+
+  function positionDeck(p) {
+    const arrivals = [1, enter(p, 1 / 3), enter(p, 2 / 3), 0];
+    deck.style.setProperty('--peek-opacity', 1 - arrivals[1]);
+    deck.style.setProperty('--far-peek-opacity', 1 - arrivals[2]);
+    cards.forEach((card, i) => {
+      const waiting = 1 - arrivals[i], covered = arrivals[i + 1];
+      // Each card above this one exposes another 8px of its top edge.
+      const inset = -8 * (covered + (i === 0 ? arrivals[2] : 0));
+      card.style.setProperty('--card-y', `calc(${100 * waiting}% + ${20 * waiting + inset}px)`);
+      card.style.setProperty('--card-scale', 1 - .04 * covered);
+      card.style.setProperty('--poster-y', `${10 * (covered - waiting)}px`);
+    });
+    // The fixed WebP is already visible when the shared canvas changes hands.
+    // Tie the brief blend to position so a reverse drag restores the same frame.
+    const distance = Math.min(Math.abs(p - 1 / 3), Math.abs(p - 2 / 3));
+    canvas.style.opacity = clamp(distance / .045);
+  }
 
   function draw() {
     if (!scene || !ready.has(chapter) || dialog.open) return;
@@ -70,7 +93,12 @@ export function createHomeFilm(root, { loadMotion }) {
     const step = Math.min(2, Math.floor(next * 3));
     root.dataset.progress = next.toFixed(3);
     root.style.setProperty('--film-progress', next);
+    positionDeck(root.classList.contains('film-static') ? stops[step] : next);
     if (step !== chapter || force) {
+      if (canvas.parentElement !== slots[step]) {
+        canvas.hidden = true;
+        slots[step].appendChild(canvas);
+      }
       chapter = step;
       root.dataset.chapter = String(step);
       const strings = copy[getLocale()][step];
@@ -80,9 +108,8 @@ export function createHomeFilm(root, { loadMotion }) {
       root.querySelector('#specimen-credit').textContent = strings[3];
       root.querySelector('#specimen-credit').hash = ['fibers', 'neuron', 'tracking'][step];
       root.querySelector('.film-frame').textContent = '0' + (step + 1) + ' / 03';
-      const image = './media/' + posters[step] + '.webp';
-      if (poster.getAttribute('src') !== image) poster.src = image;
-      root.querySelectorAll('[data-story-step]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.storyStep) === step)));
+      cards.forEach((card, index) => { card.inert = index !== step; });
+      selectors.forEach((button, index) => button.setAttribute('aria-pressed', String(index === step)));
     }
     if (scene && !ready.has(step)) {
       canvas.hidden = true;
@@ -100,7 +127,8 @@ export function createHomeFilm(root, { loadMotion }) {
   }
   function resize() {
     if (!active || !scene) return;
-    const { width, height } = visual.getBoundingClientRect();
+    // Layout dimensions stay stable even while CSS scales a card in the stack.
+    const { clientWidth: width, clientHeight: height } = slots[0];
     if (width > 0 && height > 0) { scene.resize(width, height); render(progress, true); }
   }
   function stop() {
@@ -109,6 +137,8 @@ export function createHomeFilm(root, { loadMotion }) {
     lifecycle?.abort();
     cancelScroll?.(); cancelScroll = null;
     resizeObserver?.disconnect(); resizeObserver = null;
+    headerObserver?.disconnect(); headerObserver = null;
+    resetButtons();
     unloadVideo();
     if (dialog.open) dialog.close();
     releaseScene();
@@ -128,8 +158,20 @@ export function createHomeFilm(root, { loadMotion }) {
       // Bind scrolling independently of GPU startup or a slow model request.
       loadMotion().then(motion => {
         if (!active || generation !== token) return;
-        const header = document.querySelector('.landing-bar').getBoundingClientRect().height;
-        cancelScroll = motion.scroll(value => render(value), { target: root, offset: [`start ${header}px`, 'end end'] });
+        motionApi = motion;
+        const bar = document.querySelector('.landing-bar');
+        let previousHeight = -1;
+        const bindScroll = () => {
+          if (!active || generation !== token) return;
+          const height = bar.offsetHeight;
+          if (height === previousHeight) return;
+          previousHeight = height;
+          cancelScroll?.();
+          cancelScroll = motion.scroll(value => render(value), { target: root, offset: [`start ${height}px`, 'end end'] });
+        };
+        bindScroll();
+        headerObserver = new ResizeObserver(bindScroll);
+        headerObserver.observe(bar);
       }).catch(() => { if (generation === token) root.classList.add('film-static'); });
       try {
         const module = await import('./film-scene.js?v=6');
@@ -137,7 +179,7 @@ export function createHomeFilm(root, { loadMotion }) {
         scene = module.createFilmScene(canvas);
         resize();
         resizeObserver = new ResizeObserver(resize);
-        resizeObserver.observe(visual);
+        resizeObserver.observe(slots[0]);
       } catch { if (generation === token) { releaseScene(); root.dataset.scene = 'fallback'; } }
     }
     render(progress, true);
@@ -173,6 +215,60 @@ export function createHomeFilm(root, { loadMotion }) {
     video.play().catch(() => { status.textContent = text('点视频中的播放按钮，开始观看。', 'Use the video play control to begin.'); });
   }
   const options = { signal: abort.signal };
+  function resetButtons() {
+    for (const [skin, animation] of springs) {
+      animation.stop();
+      skin.style.removeProperty('transform');
+    }
+    springs.clear();
+    pressedSkin?.style.removeProperty('transform');
+    pressedSkin = null;
+    pressingPointer = null;
+  }
+  function releaseButton() {
+    const skin = pressedSkin;
+    pressedSkin = null;
+    pressingPointer = null;
+    if (!skin) return;
+    if (!motionApi || preference.matches || !active) {
+      skin.style.removeProperty('transform');
+      return;
+    }
+    const animation = motionApi.animate(skin, { transform: ['scale(1.02, .96)', 'scale(1, 1)'] },
+      { type: 'spring', duration: .3, bounce: .19 });
+    springs.set(skin, animation);
+    animation.then(() => {
+      if (springs.get(skin) !== animation) return;
+      springs.delete(skin);
+      skin.style.removeProperty('transform');
+    });
+  }
+  function pressButton(target, pointerId) {
+    if (!active || preference.matches) return;
+    const skin = target.closest('button')?.querySelector('.jelly-button-skin');
+    if (!skin) return;
+    if (pressedSkin && pressedSkin !== skin) releaseButton();
+    springs.get(skin)?.stop();
+    springs.delete(skin);
+    pressedSkin = skin;
+    pressingPointer = pointerId;
+    skin.style.transform = 'scale(1.02, .96)';
+  }
+  root.addEventListener('pointerdown', event => {
+    if (event.isPrimary && event.button === 0) pressButton(event.target, event.pointerId);
+  }, options);
+  function endPointer(event) {
+    if (event.pointerId === pressingPointer) releaseButton();
+  }
+  window.addEventListener('pointerup', endPointer, options);
+  window.addEventListener('pointercancel', endPointer, options);
+  root.addEventListener('keydown', event => {
+    if (!event.repeat && (event.key === ' ' || event.key === 'Enter')) pressButton(event.target, 'key');
+  }, options);
+  window.addEventListener('keyup', event => {
+    if (pressingPointer === 'key' && (event.key === ' ' || event.key === 'Enter')) releaseButton();
+  }, options);
+  window.addEventListener('blur', resetButtons, options);
   document.querySelector('#landing').addEventListener('click', event => {
     const chapterButton = event.target.closest('[data-story-step]');
     if (chapterButton) selectChapter(Number(chapterButton.dataset.storyStep));

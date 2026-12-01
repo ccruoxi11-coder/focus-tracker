@@ -4,7 +4,7 @@ import { openReplay } from './replay.js?v=2.0.3';
 import { exportTrialTSV, exportEventTSV, exportDataDictionary } from './protocol.js?v=2.0.0';
 import { t, getLocale, setLocale, applyStatic } from './i18n.js?v=1';
 import { destroyTour } from './tour.js?v=2';
-import { createHomeFilm } from './home-film.js?v=6';
+import { createHomeFilm } from './home-film.js?v=7';
 
 const main = document.querySelector('#main-content');
 const homeFilm = createHomeFilm(document.querySelector('#focus-film'), { loadMotion });

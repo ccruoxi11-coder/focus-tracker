@@ -78,6 +78,114 @@ async function noRecords(page) {
   assert.equal(await page.evaluate(() => window.__recordWrites), 0);
 }
 
+async function deckGeometry(page) {
+  return page.locator('.film-deck').evaluate(deck => {
+    const rect = element => {
+      const { top, left, width, height } = element.getBoundingClientRect();
+      return { top, left, width, height };
+    };
+    return {
+      bounds: rect(deck),
+      cards: [...deck.querySelectorAll('[data-card]')].map(card => ({
+        ...rect(card),
+        depth: Number(getComputedStyle(card).zIndex),
+        scale: new DOMMatrixReadOnly(getComputedStyle(card).transform).a,
+        activeFocus: [...card.querySelectorAll('a, button, [tabindex]')].some(element => element.tabIndex >= 0 && !element.closest('[inert]')),
+        interactive: getComputedStyle(card).pointerEvents !== 'none' && !card.closest('[inert]'),
+        posterOffset: new DOMMatrixReadOnly(getComputedStyle(card.querySelector('.film-poster')).transform).m42
+      })),
+      rearEdges: ['::before','::after'].map(selector => {
+        const style = getComputedStyle(deck, selector);
+        return { top: parseFloat(style.top), visible: style.content !== 'none' && style.opacity > 0 && style.display !== 'none' };
+      })
+    };
+  });
+}
+
+async function touchSlide(session, fromY, toY, steps) {
+  const contact = (type, y) => session.send('Input.dispatchTouchEvent', {
+    type, touchPoints: y === undefined ? [] : [{ x: 150, y, id: 1 }]
+  });
+  await contact('touchStart', fromY);
+  for (let i = 1; i <= steps; i++) {
+    await contact('touchMove', Math.round(fromY + (toY - fromY) * i / steps));
+  }
+  await contact('touchEnd');
+}
+
+async function checkDeck(page, context) {
+  await progress(page, 0);
+  const first = await deckGeometry(page);
+  assert.equal(first.cards.length, 3);
+  assert.ok(first.rearEdges.every(edge => edge.visible), 'both rear rims must be visible at entry');
+  assert.ok(Math.abs(first.rearEdges[1].top - first.rearEdges[0].top - 8) <= 1, 'separate the two exposed rear rims by eight pixels');
+  assert.ok(Math.abs(first.cards[0].top - first.bounds.top - first.rearEdges[1].top - 8) <= 2, 'the front face must leave both rims exposed');
+
+  for (const index of [1, 2]) {
+    await progress(page, index / 3);
+    const { bounds, cards } = await deckGeometry(page);
+    const front = cards[index], rear = cards[index - 1];
+    const split = (front.top - bounds.top) / bounds.height;
+    assert.ok(split > .2 && split < .8 && rear.top < front.top, 'two cards must be visible midway through the cover');
+    assert.ok(front.depth > rear.depth, 'the entering card must cover its predecessor');
+    assert.ok(Math.abs(front.posterOffset) > 1 && Math.abs(front.posterOffset) <= 13, 'limit the incoming image parallax to the card interior');
+    await progress(page, index / 3 + .11);
+    const settled = await deckGeometry(page);
+    const behind = settled.cards[index - 1];
+    assert.ok(Math.abs(behind.scale - .96) < .006, 'the previous card must recede to 96%');
+    assert.ok(!behind.activeFocus && !behind.interactive, 'an occluded card must not receive input');
+    assert.equal(await page.locator('#focus-film canvas').count(), 1);
+    assert.equal(await page.locator('#film-canvas').evaluate(canvas => canvas.closest('[data-card]').dataset.card), String(index));
+    assert.ok(await page.locator('[data-story-step="' + index + '"]').getAttribute('aria-pressed') === 'true');
+  }
+  await progress(page, 0);
+  assert.deepEqual((await deckGeometry(page)).cards, first.cards, 'all card geometry must reverse exactly');
+
+  const session = await context.newCDPSession(page);
+  await touchSlide(session, 560, 210, 16);
+  await page.waitForFunction(() => Number(document.querySelector('#focus-film').dataset.progress) > .08);
+  await touchSlide(session, 560, 180, 3);
+  await page.waitForFunction(() => Number(document.querySelector('#focus-film').dataset.progress) > .27);
+  // Chrome's native fling can continue past the deck after a fast finger lift.
+  await page.evaluate(async () => {
+    let last = scrollY, stable = 0;
+    while (stable < 3) {
+      await new Promise(resolve => setTimeout(resolve, 90));
+      stable = scrollY === last ? stable + 1 : 0;
+      last = scrollY;
+    }
+  });
+  await progress(page, 0);
+  const selectors = [2, 0, 1].map(i => '[data-story-step="' + i + '"]');
+  for (const selector of selectors) {
+    const target = await box(page, selector);
+    await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+  }
+  await page.waitForFunction(() => document.querySelector('#focus-film').dataset.chapter === '1' && document.querySelector('[data-story-step="1"]').getAttribute('aria-pressed') === 'true');
+  await page.waitForTimeout(650);
+  assert.equal(await page.locator('#focus-film').getAttribute('data-chapter'), '1', 'the final tap must win');
+
+  const watch = '#focus-film [data-story-watch]';
+  const button = await box(page, watch);
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchStart', touchPoints: [{ x: button.x + button.width / 2, y: button.y + button.height / 2, id: 1 }]
+  });
+  await page.waitForFunction(selector => {
+    const transform = new DOMMatrixReadOnly(getComputedStyle(document.querySelector(selector)).transform);
+    return transform.a > 1.007 && transform.d < .99;
+  }, watch + ' .jelly-button-skin');
+  assert.deepEqual(await box(page, watch), button, 'compress only the skin, never the hit target');
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForFunction(() => document.querySelector('#film-video-dialog').open);
+  await page.waitForFunction(selector => {
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(document.querySelector(selector)).transform);
+    return Math.abs(matrix.a - 1) < .002 && Math.abs(matrix.d - 1) < .002;
+  }, watch + ' .jelly-button-skin');
+  await page.locator('[data-story-close]').click();
+  await session.detach();
+  await noRecords(page);
+}
+
 try {
   for (const locale of ['zh', 'en']) {
     const { context, page } = await create(locale, { isMobile: true, hasTouch: true });
@@ -91,7 +199,7 @@ try {
         await reachable(page, '#focus-film [data-action="train"]');
         await reachable(page, '#focus-film [data-story-watch]');
         await reachable(page, '[data-story-step="' + chapter + '"]');
-        const visual = await box(page, '.film-visual');
+        const visual = await box(page, '.film-deck');
         assert.ok(visual.width >= 180 && visual.height >= 130 && visual.bottom <= height, 'landscape specimen must fit on the screen');
         await shot(page, `landscape-${locale}-${width}-${chapter}`);
       }
@@ -133,9 +241,10 @@ try {
   for (const [width, height] of [[320, 568], [390, 667], [390, 844]]) {
     await touch.page.setViewportSize({ width, height });
     await open(touch.page);
-    await reachable(touch.page, '#focus-film [data-action="train"]');
-    await reachable(touch.page, '#focus-film [data-story-watch]');
-    await reachable(touch.page, '#focus-film [data-story-step="2"]');
+    for (const selector of ['[data-action="train"]','[data-story-watch]','[data-story-step="2"]',
+      '[data-action="quick"]','[data-action="assess"]','#open-tour','#specimen-credit']) {
+      await reachable(touch.page, '#focus-film ' + selector);
+    }
     const target = await box(touch.page, '[data-story-step="2"]');
     await touch.page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
     await touch.page.waitForFunction(() => document.querySelector('#focus-film').dataset.chapter === '2');
@@ -155,6 +264,9 @@ try {
       await shot(touch.page, `touch-${width}-${height}-chapter-${chapter}`);
     }
   }
+  await open(touch.page);
+  await checkDeck(touch.page, touch.context);
+  console.log('stack geometry, live touch scrolling, rapid topic selection and button response passed');
   await touch.context.close();
 
   const { context, page } = await create();
@@ -257,7 +369,7 @@ try {
   assert.equal(await reduced.page.locator('.film-pin').evaluate(element => getComputedStyle(element).position), 'relative');
   await reduced.page.locator('[data-story-step="2"]').click();
   assert.equal(await reduced.page.locator('#focus-film').getAttribute('data-chapter'), '2');
-  assert.match(await reduced.page.locator('.film-poster').getAttribute('src'), /focus-tracking\.webp/);
+  assert.match(await reduced.page.locator('[data-card="2"] .film-poster').getAttribute('src'), /focus-tracking\.webp/);
   await shot(reduced.page, 'reduced-motion');
   await noRecords(reduced.page);
   await reduced.context.close();
@@ -267,7 +379,7 @@ try {
   assert.equal(await fallback.page.locator('#focus-film').getAttribute('data-scene'), 'fallback');
   await fallback.page.locator('[data-story-step="2"]').click();
   await fallback.page.waitForFunction(() => document.querySelector('#focus-film').dataset.chapter === '2');
-  assert.match(await fallback.page.locator('.film-poster').getAttribute('src'), /focus-tracking\.webp/);
+  assert.match(await fallback.page.locator('[data-card="2"] .film-poster').getAttribute('src'), /focus-tracking\.webp/);
   await shot(fallback.page, 'webgl-fallback');
   await fallback.page.locator('#focus-film [data-story-watch]').click();
   await fallback.page.waitForFunction(() => document.querySelector('#focus-demo-video').currentTime > .3);
@@ -284,7 +396,7 @@ try {
   for (const [index, name] of ['fibers', 'neuron', 'tracking'].entries()) {
     await slow.page.locator('[data-story-step="' + index + '"]').click();
     await slow.page.waitForFunction(index => document.querySelector('#focus-film').dataset.chapter === String(index), index);
-    const poster = slow.page.locator('.film-poster');
+    const poster = slow.page.locator('[data-card="' + index + '"] .film-poster');
     assert.ok((await poster.getAttribute('src')).includes('focus-' + name + '.webp'));
     assert.ok(await poster.evaluate(async image => { await image.decode(); return image.naturalWidth > 0; }));
   }
@@ -302,21 +414,31 @@ try {
   });
   await pending.page.goto(base + '/#home', { waitUntil: 'domcontentloaded' });
   await requested;
-  const cover = pending.page.locator('.film-poster');
+  const cover = pending.page.locator('[data-card="0"] .film-poster');
   assert.match(await cover.getAttribute('src'), /focus-fibers\.webp/);
   await cover.evaluate(image => image.decode());
   assert.equal(await cover.isVisible(), true);
   assert.equal(await cover.evaluate(image => getComputedStyle(image).opacity), '1');
-  const beforeLoad = await box(pending.page, '.film-visual');
+  const beforeLoad = await box(pending.page, '.film-deck');
   releaseScene();
   await pending.page.waitForFunction(() => document.querySelector('#focus-film').dataset.scene === 'ready');
-  assert.deepEqual(await box(pending.page, '.film-visual'), beforeLoad, 'first paint and model must occupy the same space');
+  assert.deepEqual(await box(pending.page, '.film-deck'), beforeLoad, 'first paint and model must occupy the same space');
   await noRecords(pending.page);
   await pending.context.close();
 
+  const noJS = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 568 } });
+  const staticPage = await noJS.newPage();
+  await staticPage.goto(base);
+  const staticPoster = staticPage.locator('[data-card="0"] .film-poster');
+  await staticPoster.evaluate(img => img.decode());
+  assert.ok(await staticPoster.isVisible(), 'HTML and CSS alone must show the first exhibit');
+  const staticDeck = await deckGeometry(staticPage);
+  assert.ok(staticDeck.bounds.height >= 120 && staticDeck.rearEdges.every(edge => edge.visible));
+  await noJS.close();
+
   assert.deepEqual(errors, []);
   assert.deepEqual(missing, []);
-  const result = { passed: true, chrome: browser.version(), layouts, frames, video: metadata, tests: 'eight bilingual responsive layouts, three portrait touch phones and four bilingual landscape phone configurations; reversible scroll and manual theme selection; language switch; click-only decoded film with captions and seeking; HTTP range; visibility and route cleanup; reduced motion, data saver and no-WebGL fallbacks; poster visible before model without layout shift; no presentation records; scored-round smoke test' };
+  const result = { passed: true, chrome: browser.version(), layouts, frames, video: metadata, tests: '15 responsive and touch layouts; two exposed eight-pixel rims, incoming card overlap, 96% retreat and bounded poster parallax; stable hitbox on touch compression and release; live slow and fast touch scroll, reversal and repeated selection; shared canvas and language switch; click-only film, captions, seeking and HTTP range; route and visibility cleanup; static HTML cover, reduced motion, data saver and no-WebGL fallbacks; no presentation records; scored-round smoke test' };
   await writeFile(new URL('report.json', output), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
 } catch (error) {
