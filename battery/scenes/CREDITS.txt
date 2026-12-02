@@ -1,0 +1,22 @@
+FocusLab room illustrations · stimulus set v1
+
+Files room-01.webp through room-80.webp are original illustrations created for
+FocusLab. Each is an individually arranged domestic room rendered in a common
+architectural illustration style. Living rooms, bedrooms, and kitchens rotate
+in file-number order. The plates use original geometric furniture, plants,
+books, framed artwork, windows and lighting, with no external photos, models,
+textures or fonts. The local WebP derivatives measure 448 by 336 pixels.
+
+The project dedicates these 80 stimulus images to the public domain under
+CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+
+The recognition procedure was adapted from flowersteam/cognitive-testbattery
+(MIT): https://github.com/flowersteam/cognitive-testbattery
+Upstream task: js/app_memorability/config1.js and scene_testtrial.js.
+Publication: https://doi.org/10.3389/fpsyg.2022.880375
+
+Upstream uses selected FIGRIM indoor photographs (https://figrim.mit.edu/).
+FocusLab uses its own artwork, samples 22 distinct rooms in a 32-presentation
+practice session, and uses shorter long-interval repeats than the original.
+FIGRIM photographs and their memorability ratings are not included. Scores
+describe this FocusLab practice session only.

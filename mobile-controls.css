@@ -63,7 +63,7 @@ body.driver-active .training-answer-select { visibility: visible; }
   .sidebar { position: fixed; inset: auto 0 0; width: 100%; height: calc(72px + env(safe-area-inset-bottom)); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid #d5e4e9; background: rgba(248, 252, 253, .94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: 0 -8px 32px #203e5010; z-index: 30; }
   .sidebar > .brand, .sidebar .workspace-label, .sidebar .sidebar-bottom { display: none; }
   .sidebar nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; width: 100%; }
-  .sidebar nav a[data-page="home"] { display: none; }
+  .sidebar nav a[data-page="home"], .sidebar nav a.desktop-tests { display: none; }
   .sidebar nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; padding: 4px 0; border-radius: 12px; font-size: 12px; line-height: 1.25; color: #415764; }
   .sidebar nav a .nav-icon { display: block; font-size: 20px; width: 24px; }
   .sidebar nav a .nav-tag { display: none; }
