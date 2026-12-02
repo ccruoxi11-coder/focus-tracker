@@ -4,6 +4,8 @@
 
 ## 启动
 
+首页右上角的 **Cognitive tests** 可进入[七项认知练习](https://ccruoxi11-coder.github.io/focus-tracker/battery/index.html)。每项都有触屏与键盘操作说明，完成后可在 History 回看单项成绩、下载逐次作答数据。记录保存在当前浏览器。练习改编自 [Flowers Team 的认知测试组](https://github.com/flowersteam/cognitive-testbattery)，缩短了轮数，并为场景再认绘制了原创素材。具体差异和署名见测试页的 Methods and credits。
+
 已安装 Node.js 后，在本项目目录运行，本机验证版本为 Node.js 24.22.1。所有页面资源和 Three.js 已随项目保存，不需要安装 npm 依赖。
 
 ```powershell

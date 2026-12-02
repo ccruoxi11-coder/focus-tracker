@@ -6,7 +6,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const server = createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const filename = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
+    const filename = path.resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname));
     if (!filename.startsWith(root + path.sep)) { res.writeHead(403); return res.end(); }
     const details = await stat(filename);
     if (!details.isFile()) throw new Error('not found');
